@@ -1,0 +1,34 @@
+{
+  "name": "parallax-cards-marketplace",
+  "owner": {
+    "name": "Pranav",
+    "url": "https://github.com/pranavk429"
+  },
+  "metadata": {
+    "description": "Open-source agent skill for building interactive 3D holographic WebGL 2 parallax trading cards and 60fps loop videos from any flat image."
+  },
+  "plugins": [
+    {
+      "name": "parallax-cards",
+      "source": "./",
+      "description": "Turn any flat image into an interactive 3D holographic WebGL 2 parallax trading card with local SAM + Depth Anything V2, premultiplied mip-pyramid hole fill, enamel foil shaders, and 4:5 60fps loop MP4 export.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Pranav",
+        "url": "https://github.com/pranavk429"
+      },
+      "homepage": "https://github.com/pranavk429/parallax-cards-skill",
+      "repository": "https://github.com/pranavk429/parallax-cards-skill",
+      "license": "MIT",
+      "keywords": [
+        "parallax-cards",
+        "webgl2",
+        "glsl",
+        "sam",
+        "depth-anything",
+        "tcg",
+        "foil"
+      ]
+    }
+  ]
+}

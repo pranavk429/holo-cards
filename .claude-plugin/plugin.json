@@ -1,0 +1,23 @@
+{
+  "name": "parallax-cards",
+  "version": "1.0.0",
+  "description": "Turn any flat image into an interactive 3D holographic WebGL 2 parallax trading card and seamless 60fps social loop video using local SAM + Depth Anything V2.",
+  "author": {
+    "name": "Pranav",
+    "url": "https://github.com/pranavk429"
+  },
+  "repository": "https://github.com/pranavk429/parallax-cards-skill",
+  "license": "MIT",
+  "keywords": [
+    "parallax",
+    "webgl2",
+    "glsl",
+    "trading-cards",
+    "holographic",
+    "sam",
+    "depth-anything",
+    "shaders",
+    "agent-skill"
+  ],
+  "skills": "./skills/"
+}
