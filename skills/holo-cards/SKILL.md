@@ -1,23 +1,23 @@
 ---
-name: parallax-cards
+name: holo-cards
 description: >
-  Turn any flat image or artwork into an interactive 3D holographic WebGL 2 parallax
-  trading card and seamless 60fps 4:5 loop video using local ONNX BiRefNet-lite +
-  Depth Anything V2 + SlimSAM — with zero manual Photoshop layer cutting, zero
+  Turn any flat image or artwork into an interactive 3D holographic WebGL 2 trading
+  card and seamless 60fps 4:5 loop video using local ONNX BiRefNet-lite + Depth
+  Anything V2 + SlimSAM — with zero manual Photoshop layer cutting, zero
   node_modules, and zero coordinate guessing. Activate whenever the user shares one
-  or more images and asks to "make a parallax card", "turn this into a holographic
-  trading card", "create a 3D foil card", "add parallax depth to this image", "make
-  a TCG card from this art", "build a parallax card viewer", or "export a looping
-  card video". Also activate when adding more cards to an existing Parallax Card
-  Studio project. DO NOT use for generic CSS hover tilt cards without depth
-  segmentation, 3D model rigging, or standard photo editing.
+  or more images and asks to "make a holo card", "turn this into a holographic
+  trading card", "create a 3D foil card", "make a parallax card", "add depth to
+  this image", "make a TCG card from this art", "build a holographic card viewer",
+  or "export a looping card video". Also activate when adding more cards to an
+  existing Holo Card Studio project. DO NOT use for generic CSS hover tilt cards
+  without depth segmentation, 3D model rigging, or standard photo editing.
 metadata:
   author: pranavk429
   version: 2.0.0
   license: MIT
 ---
 
-# Parallax Cards (v2)
+# Holo Cards (v2)
 
 Turn flat artwork into physical-feeling 3D holographic WebGL 2 trading cards and seamless `1080×1350` (4:5) 60fps loop videos in **one command**.
 
@@ -33,20 +33,20 @@ All paths below use `<SKILL_DIR>` = this skill's directory.
 
 ### Step 1 — Build Card(s) in One Command
 
-Run `parallax.py build` with **all** user images in a single invocation (models load once per batch; never spawn separate subagents per image). Add `--video` whenever the user wants loop MP4s:
+Run `holo.py build` with **all** user images in a single invocation (models load once per batch; never spawn separate subagents per image). Add `--video` whenever the user wants loop MP4s:
 
 ```bash
-uv run "<SKILL_DIR>/scripts/parallax.py" build <image1> [image2 ...] \
-  --out ./parallax-studio \
+uv run "<SKILL_DIR>/scripts/holo.py" build <image1> [image2 ...] \
+  --out ./holo-studio \
   [--title "Card Title"] \
-  [--video --export-dir ~/Downloads/parallax-cards]
+  [--video --export-dir ~/Downloads/holo-cards]
 ```
 
 What this automatically does and reports as JSON on stdout:
 1. Scaffolds the 54 KB static WebGL 2 studio in `--out` (pass `--with-source` only if the user explicitly wants editable Vite/TypeScript source).
 2. Copies untouched source art into `cards/<slug>/art.<ext>` and packs `cards/<slug>/data.png`.
 3. Auto-extracts `aspect`, `closeupAnchor`, 3 `glintPoints`, and `sparkColor`, and registers every card in `cards/cards.json`.
-4. Saves `.parallax-debug/debug_<slug>.png` (5 panels + `0.1–0.9` coordinate ruler grid) and `.parallax-debug/preview_<slug>.png` (3-angle GPU render).
+4. Saves `.holo-debug/debug_<slug>.png` (5 panels + `0.1–0.9` coordinate ruler grid) and `.holo-debug/preview_<slug>.png` (3-angle GPU render).
 5. If `--video`: exports `1080×1350` 60fps H.264 MP4(s) + 3-frame (`0`, `90`, `359`) verify sheet(s).
 
 *(Use `--fast` only when the user asks for rapid drafts; default uses full FP16 BiRefNet-lite + Depth Anything V2 for maximum quality.)*
@@ -63,7 +63,7 @@ What this automatically does and reports as JSON on stdout:
 3. **If a foreground prop should pop out cleanly in `G` or hero `R` needs a surgical fix:** Read exact `[0..1]` box coordinates directly off the `0.1–0.9` grid in Panel 1 of `debug_<slug>.png` and run one `refine` command (uses cached depth/matte + SlimSAM ONNX):
 
 ```bash
-uv run "<SKILL_DIR>/scripts/parallax.py" refine <slug> --out ./parallax-studio \
+uv run "<SKILL_DIR>/scripts/holo.py" refine <slug> --out ./holo-studio \
   --clear-fg \
   --fg-box x1,y1,x2,y2 \
   [--hero-add-box x1,y1,x2,y2] \
@@ -80,13 +80,13 @@ Re-inspect the updated `debug_sheet` and `preview_sheet` once.
 
 - **Interactive local viewer** (no Node/Vite needed):
   ```bash
-  uv run "<SKILL_DIR>/scripts/parallax.py" serve --out ./parallax-studio --port 5173
+  uv run "<SKILL_DIR>/scripts/holo.py" serve --out ./holo-studio --port 5173
   ```
 - **Export videos later** for already-built cards:
   ```bash
-  uv run "<SKILL_DIR>/scripts/parallax.py" export --out ./parallax-studio --export-dir ~/Downloads/parallax-cards
+  uv run "<SKILL_DIR>/scripts/holo.py" export --out ./holo-studio --export-dir ~/Downloads/holo-cards
   ```
-- **Environment check:** `uv run "<SKILL_DIR>/scripts/parallax.py" doctor`
+- **Environment check:** `uv run "<SKILL_DIR>/scripts/holo.py" doctor`
 
 ---
 
@@ -95,7 +95,7 @@ Re-inspect the updated `debug_sheet` and `preview_sheet` once.
 - **Never modify source art pixels.** All mask/depth data lives solely in `data.png`.
 - **Always visually inspect `debug_sheet` and `preview_sheet`** (and `verify_sheet` for videos) before reporting completion.
 - **Never skip GPU visibility pyramids or overscan export framing.** The full 3D card (head-to-toe + all 4 corners + thin foil lip) must stay visible inside `1080×1350` (4:5) over the ambient art-blur backdrop.
-- **Keep multi-card builds in a single `parallax.py build` call** so ONNX models load once instead of competing for memory.
+- **Keep multi-card builds in a single `holo.py build` call** so ONNX models load once instead of competing for memory.
 
 For multi-part JSON prompts or legacy SAM ViT-B fallback, read `<SKILL_DIR>/references/prompting-sam-masks.md`.
 For WebGL 2 shader/camera internals, read `<SKILL_DIR>/references/shader-and-export-notes.md`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic 60fps seamless 4:5 (1080x1350) loop video exporter for Parallax Card Studio.
+"""Deterministic 60fps seamless 4:5 (1080x1350) loop video exporter for Holo Card Studio.
 
 Reads card definitions from `<project>/public/cards/cards.json`, renders each card in full
 3D over a lush color-matched ambient art-blur backdrop (zero HUD, zero black/white bars),
@@ -204,13 +204,13 @@ def load_cards_from_project(project_dir: Path) -> list[tuple[str, str]]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Export seamless 60fps 1080x1350 (4:5) loop MP4s for Parallax Card Studio."
+        description="Export seamless 60fps 1080x1350 (4:5) loop MP4s for Holo Card Studio."
     )
     parser.add_argument(
         "--project",
         type=Path,
         default=Path.cwd(),
-        help="Path to the built Parallax Card Studio project (must contain dist/ and public/cards/cards.json)",
+        help="Path to the built Holo Card Studio project (must contain dist/ and public/cards/cards.json)",
     )
     parser.add_argument("--cards", type=str, default=None, help="Comma-separated card IDs (default: all)")
     parser.add_argument("--fps", type=int, default=60)
@@ -221,7 +221,7 @@ def main() -> None:
     parser.add_argument(
         "--out-dir",
         type=Path,
-        default=Path.home() / "Downloads" / "parallax-cards",
+        default=Path.home() / "Downloads" / "holo-cards",
         help="Output folder for exported MP4s",
     )
     parser.add_argument("--chromium", type=str, default=None, help="Optional explicit Chromium/Chrome executable path")

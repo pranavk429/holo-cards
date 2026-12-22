@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pack local SAM subject masks + Depth Anything V2 relative depth into one RGB PNG.
 
-Channel layout (matches the parallax shader contract):
+Channel layout (matches the holo card shader contract):
   R = primary hero subject coverage (SAM, 0..255)
   G = secondary / foreground pop-out subject coverage (SAM, 0..255)
   B = normalized relative depth (Depth Anything V2, near=255, far=0)

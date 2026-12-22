@@ -1,6 +1,6 @@
 # Tier-2 Mask Refinement Guide (Gridded SlimSAM + Legacy SAM ViT-B)
 
-In v2, `parallax.py build` handles ~90% of cards automatically via **BiRefNet-lite ONNX + Depth Anything V2 Small ONNX** fusion (zero face holes, crisp hair strands, automatic depth-based foreground pop-outs, and automatic metadata).
+In v2, `holo.py build` handles ~90% of cards automatically via **BiRefNet-lite ONNX + Depth Anything V2 Small ONNX** fusion (zero face holes, crisp hair strands, automatic depth-based foreground pop-outs, and automatic metadata).
 
 Use this reference **only** when the gridded debug sheet (`debug_<slug>.png`) shows a card needs surgical foreground pop-outs (`G`) or hero edits (`R`).
 
@@ -12,29 +12,29 @@ Read exact normalized `[0..1]` box coordinates directly off the `0.1–0.9` rule
 
 ```bash
 # Snap specific foreground props (flower, weapon, bubble, held box, hands) into G:
-uv run "<SKILL_DIR>/scripts/parallax.py" refine <slug> --out <studio_dir> \
+uv run "<SKILL_DIR>/scripts/holo.py" refine <slug> --out <studio_dir> \
   --clear-fg \
   --fg-box x1,y1,x2,y2 \
   --fg-box x1,y1,x2,y2
 
 # Add a missed limb/wing to R or subtract a giant background statue/portrait from R:
-uv run "<SKILL_DIR>/scripts/parallax.py" refine <slug> --out <studio_dir> \
+uv run "<SKILL_DIR>/scripts/holo.py" refine <slug> --out <studio_dir> \
   --hero-add-box x1,y1,x2,y2 \
   --hero-sub-box x1,y1,x2,y2
 
 # Override reverse close-up face anchor or card title:
-uv run "<SKILL_DIR>/scripts/parallax.py" refine <slug> --out <studio_dir> \
+uv run "<SKILL_DIR>/scripts/holo.py" refine <slug> --out <studio_dir> \
   --closeup 0.50,0.32 --title "Custom Title"
 ```
 
-- SlimSAM vision embeddings are cached in `<studio_dir>/.parallax-cache/<slug>.sam.npz` so repeat tweaks run in ~1–2 seconds without re-running BiRefNet or Depth Anything V2.
+- SlimSAM vision embeddings are cached in `<studio_dir>/.holo-cache/<slug>.sam.npz` so repeat tweaks run in ~1–2 seconds without re-running BiRefNet or Depth Anything V2.
 - Pass `--video` on `refine` to immediately re-export the updated MP4 + 3-frame verify sheet.
 
 ---
 
 ## 2. Full Multi-Part Prompt JSON (`--prompts config.json`)
 
-For ultra-complex collector artworks (e.g., 5+ overlapping foreground props + intricate dual-portrait masking), `parallax.py refine --prompts <slug>.prompts.json` supports the exact V1 JSON schema:
+For ultra-complex collector artworks (e.g., 5+ overlapping foreground props + intricate dual-portrait masking), `holo.py refine --prompts <slug>.prompts.json` supports the exact V1 JSON schema:
 
 ```json
 {

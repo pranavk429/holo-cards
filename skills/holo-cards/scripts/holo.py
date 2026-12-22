@@ -10,7 +10,7 @@
 #   "moderngl>=5.11",
 # ]
 # ///
-"""Parallax Cards v2 — Unified zero-guess, zero-PyTorch, GPU-accelerated engine.
+"""Holo Cards v2 — Unified zero-guess, zero-PyTorch, GPU-accelerated engine.
 
 Commands:
   build   <img1> [img2 ...] --out <dir> [--video] [--export-dir <dir>]
@@ -1212,9 +1212,9 @@ def cmd_build(args: argparse.Namespace) -> None:
     t_total = time.perf_counter()
     out_dir = Path(args.out).resolve()
     cards_root = ensure_studio_scaffold(out_dir, with_source=args.with_source)
-    cache_dir = out_dir / ".parallax-cache"
+    cache_dir = out_dir / ".holo-cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    debug_dir = Path(args.debug_dir).resolve() if args.debug_dir else (out_dir / ".parallax-debug")
+    debug_dir = Path(args.debug_dir).resolve() if args.debug_dir else (out_dir / ".holo-debug")
     debug_dir.mkdir(parents=True, exist_ok=True)
 
     # Prepare untouched source art copies first
@@ -1376,8 +1376,8 @@ def cmd_refine(args: argparse.Namespace) -> None:
     t0 = time.perf_counter()
     out_dir = Path(args.out).resolve()
     cards_root = resolve_cards_root(out_dir)
-    cache_dir = out_dir / ".parallax-cache"
-    debug_dir = Path(args.debug_dir).resolve() if args.debug_dir else (out_dir / ".parallax-debug")
+    cache_dir = out_dir / ".holo-cache"
+    debug_dir = Path(args.debug_dir).resolve() if args.debug_dir else (out_dir / ".holo-debug")
     debug_dir.mkdir(parents=True, exist_ok=True)
 
     slug = slugify(args.slug)
@@ -1633,7 +1633,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
     handler = functools.partial(QuietHandler, directory=str(serve_dir))
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("127.0.0.1", args.port), handler) as httpd:
-        print(f"Parallax Card Studio running at http://127.0.0.1:{args.port}/ (serving {serve_dir})", flush=True)
+        print(f"Holo Card Studio running at http://127.0.0.1:{args.port}/ (serving {serve_dir})", flush=True)
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
@@ -1661,10 +1661,10 @@ def cmd_doctor(_args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Parallax Cards v2 unified engine.")
+    parser = argparse.ArgumentParser(description="Holo Cards v2 unified engine.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_build = sub.add_parser("build", help="Build 1 or more parallax cards in one command.")
+    p_build = sub.add_parser("build", help="Build 1 or more holo cards in one command.")
     p_build.add_argument("images", nargs="+", help="Input artwork path(s)")
     p_build.add_argument("--out", default=".", help="Target studio directory (default: .)")
     p_build.add_argument("--slug", default=None, help="Custom card ID (single image only)")
@@ -1678,7 +1678,7 @@ def main() -> None:
     p_build.add_argument("--debug-dir", default=None)
     p_build.add_argument("--cpu", action="store_true")
     p_build.add_argument("--video", action="store_true", help="Also export 60fps 4:5 loop MP4(s)")
-    p_build.add_argument("--export-dir", default=str(Path.home() / "Downloads" / "parallax-cards"))
+    p_build.add_argument("--export-dir", default=str(Path.home() / "Downloads" / "holo-cards"))
     p_build.add_argument("--fps", type=int, default=60)
     p_build.add_argument("--duration", type=float, default=6.0)
     p_build.add_argument("--width", type=int, default=1080)
@@ -1703,7 +1703,7 @@ def main() -> None:
     p_ref.add_argument("--debug-dir", default=None)
     p_ref.add_argument("--cpu", action="store_true")
     p_ref.add_argument("--video", action="store_true")
-    p_ref.add_argument("--export-dir", default=str(Path.home() / "Downloads" / "parallax-cards"))
+    p_ref.add_argument("--export-dir", default=str(Path.home() / "Downloads" / "holo-cards"))
     p_ref.add_argument("--fps", type=int, default=60)
     p_ref.add_argument("--duration", type=float, default=6.0)
     p_ref.add_argument("--width", type=int, default=1080)
@@ -1713,7 +1713,7 @@ def main() -> None:
     p_exp = sub.add_parser("export", help="Export 60fps 4:5 seamless loop MP4s via native GPU.")
     p_exp.add_argument("--out", default=".", help="Studio directory")
     p_exp.add_argument("--cards", default=None, help="Comma-separated card IDs (default: all)")
-    p_exp.add_argument("--export-dir", default=str(Path.home() / "Downloads" / "parallax-cards"))
+    p_exp.add_argument("--export-dir", default=str(Path.home() / "Downloads" / "holo-cards"))
     p_exp.add_argument("--fps", type=int, default=60)
     p_exp.add_argument("--duration", type=float, default=6.0)
     p_exp.add_argument("--width", type=int, default=1080)

@@ -52,7 +52,7 @@ export function mountStudio(root: HTMLElement, cards: CardAsset[], initialId?: s
   document.body.dataset.theme = state.theme;
 
   const canvas = createElement('canvas', 'stage-canvas');
-  canvas.setAttribute('aria-label', `${activeCard.title} interactive parallax trading card`);
+  canvas.setAttribute('aria-label', `${activeCard.title} interactive holographic 3D trading card`);
   root.appendChild(canvas);
 
   const loading = createElement('div', 'loading-state', 'Compiling WebGL 2 shader…');
@@ -248,7 +248,7 @@ export function mountStudio(root: HTMLElement, cards: CardAsset[], initialId?: s
     eyebrowText.nodeValue = `${card.series} · ${card.number}`;
     title.textContent = card.title;
     sub.textContent = card.subtitle;
-    canvas.setAttribute('aria-label', `${card.title} interactive parallax trading card`);
+    canvas.setAttribute('aria-label', `${card.title} interactive holographic 3D trading card`);
     for (const [id, btn] of cardButtons.entries()) {
       btn.setAttribute('aria-pressed', String(id === card.id));
     }

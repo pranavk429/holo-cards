@@ -1,27 +1,28 @@
 {
-  "name": "parallax-cards-marketplace",
+  "name": "holo-cards-marketplace",
   "owner": {
     "name": "Pranav",
     "url": "https://github.com/pranavk429"
   },
   "metadata": {
-    "description": "Open-source agent skill for building interactive 3D holographic WebGL 2 parallax trading cards and 60fps loop videos from any flat image."
+    "description": "Open-source agent skill for building interactive 3D holographic WebGL 2 trading cards and 60fps loop videos from any flat image."
   },
   "plugins": [
     {
-      "name": "parallax-cards",
+      "name": "holo-cards",
       "source": "./",
-      "description": "Turn any flat image into an interactive 3D holographic WebGL 2 parallax trading card with local ONNX BiRefNet-lite + Depth Anything V2 + SlimSAM, GPU FBO visibility pyramids, enamel foil shaders, and native 60fps 4:5 loop MP4 export.",
+      "description": "Turn any flat image into an interactive 3D holographic WebGL 2 trading card with local ONNX BiRefNet-lite + Depth Anything V2 + SlimSAM, GPU FBO visibility pyramids, enamel foil shaders, and native 60fps 4:5 loop MP4 export.",
       "version": "2.0.0",
       "author": {
         "name": "Pranav",
         "url": "https://github.com/pranavk429"
       },
-      "homepage": "https://github.com/pranavk429/parallax-cards-skill",
-      "repository": "https://github.com/pranavk429/parallax-cards-skill",
+      "homepage": "https://github.com/pranavk429/holo-cards",
+      "repository": "https://github.com/pranavk429/holo-cards",
       "license": "MIT",
       "keywords": [
-        "parallax-cards",
+        "holo-cards",
+        "holographic-cards",
         "webgl2",
         "glsl",
         "onnx",

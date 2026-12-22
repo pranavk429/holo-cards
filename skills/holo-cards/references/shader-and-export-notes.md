@@ -1,6 +1,6 @@
 # Shader, Camera, and Export Architecture Notes (v2)
 
-Reference for agents extending or troubleshooting the bundled WebGL 2 engine (`assets/template/src/gl/`) and native GPU exporter (`scripts/parallax.py`).
+Reference for agents extending or troubleshooting the bundled WebGL 2 engine (`assets/template/src/gl/`) and native GPU exporter (`scripts/holo.py`).
 
 ---
 
@@ -53,8 +53,8 @@ Four optical layers combine with shadow-preserving `(1.0 - ink * 0.77)`:
 
 ---
 
-## 5. Native GPU Video Export (`parallax.py export` & `record_loops.py` fallback)
+## 5. Native GPU Video Export (`holo.py export` & `record_loops.py` fallback)
 
-- **Default fast path (`parallax.py export`):** Runs the exact canonical `FRAGMENT_SHADER` + GPU visibility pyramids offscreen via `moderngl` (OpenGL 3.3+/4.1 Core, ~135 MB RAM), streaming raw `rgb24` directly to `ffmpeg` (`h264_videotoolbox` hardware encoder on macOS, `libx264 -crf 15` elsewhere) at `1080×1350` (4:5) 60fps (`bt709`, `yuv420p`, `+faststart`) in ~3–4s per card, and saves a 3-frame (`0`, `90`, `359`) contact sheet automatically.
+- **Default fast path (`holo.py export`):** Runs the exact canonical `FRAGMENT_SHADER` + GPU visibility pyramids offscreen via `moderngl` (OpenGL 3.3+/4.1 Core, ~135 MB RAM), streaming raw `rgb24` directly to `ffmpeg` (`h264_videotoolbox` hardware encoder on macOS, `libx264 -crf 15` elsewhere) at `1080×1350` (4:5) 60fps (`bt709`, `yuv420p`, `+faststart`) in ~3–4s per card, and saves a 3-frame (`0`, `90`, `359`) contact sheet automatically.
 - **Browser fallback (`record_loops.py`):** Available if headless OpenGL is unavailable in a container/VM.
 - **Full-card framing:** Keep `maxCardH = studioH * 0.86`, `maxCardW = studioW * 0.84` so the entire 3D card (head-to-toe, all 4 rounded corners, thin foil lip, extruded cardstock edge, and corner flares) stays 100% visible over the art-matched ambient backdrop.
