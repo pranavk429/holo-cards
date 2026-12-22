@@ -17,16 +17,28 @@ declare global {
   }
 }
 
+function normalizeAssetUrl(url: string): string {
+  if (/^(https?:|data:|blob:)/.test(url)) return url;
+  return url.startsWith('/') ? `.${url}` : url;
+}
+
 async function loadManifest(): Promise<CardsManifest> {
-  const res = await fetch('/cards/cards.json', { cache: 'no-store' });
+  const res = await fetch('./cards/cards.json', { cache: 'no-store' });
   if (!res.ok) {
-    throw new Error(`Could not load /cards/cards.json (HTTP ${res.status}).`);
+    throw new Error(`Could not load ./cards/cards.json (HTTP ${res.status}).`);
   }
   const data = (await res.json()) as CardsManifest;
   if (!Array.isArray(data.cards)) {
-    throw new Error('Invalid /cards/cards.json: expected a "cards" array.');
+    throw new Error('Invalid ./cards/cards.json: expected a "cards" array.');
   }
-  return data;
+  return {
+    ...data,
+    cards: data.cards.map((c) => ({
+      ...c,
+      artUrl: normalizeAssetUrl(c.artUrl),
+      dataUrl: normalizeAssetUrl(c.dataUrl),
+    })),
+  };
 }
 
 function renderEmptyState(root: HTMLElement, message: string): void {

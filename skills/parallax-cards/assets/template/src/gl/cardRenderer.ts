@@ -4,7 +4,7 @@ import {
   type CardParams,
   VIEW_MODE_INDEX,
 } from '../types/card';
-import { buildVisibilityPyramids } from './layerBuilder';
+import { GpuPyramidBuilder } from './layerBuilder';
 import { FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
 
 interface Uniforms {
@@ -147,6 +147,7 @@ export class CardRenderer {
   private readonly program: WebGLProgram;
   private readonly uniforms: Uniforms;
   private readonly vao: WebGLVertexArrayObject | null;
+  private readonly pyramidBuilder: GpuPyramidBuilder;
 
   private artTex: WebGLTexture | null = null;
   private dataTex: WebGLTexture | null = null;
@@ -165,11 +166,13 @@ export class CardRenderer {
   private age = 0;
 
   private rafId: number | null = null;
+  private running = false;
   private lastTime = 0;
   private fpsSamples: number[] = [];
   private lastTelemetryTime = 0;
   private readonly onTelemetry?: (snapshot: TelemetrySnapshot) => void;
   private readonly recordMode: boolean;
+  private readonly onVisibilityChange: () => void;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -194,7 +197,22 @@ export class CardRenderer {
 
     this.program = createProgram(gl);
     this.vao = gl.createVertexArray();
+    this.pyramidBuilder = new GpuPyramidBuilder(gl);
     gl.useProgram(this.program);
+
+    this.onVisibilityChange = () => {
+      if (!this.running) return;
+      if (document.hidden) {
+        if (this.rafId !== null) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+      } else if (this.rafId === null) {
+        this.lastTime = performance.now();
+        this.scheduleTick();
+      }
+    };
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     this.uniforms = {
       uArt: gl.getUniformLocation(this.program, 'uArt'),
@@ -236,8 +254,6 @@ export class CardRenderer {
       loadImage(asset.dataUrl),
     ]);
 
-    const pyramids = buildVisibilityPyramids(artImg, dataImg);
-
     if (this.artTex) this.gl.deleteTexture(this.artTex);
     if (this.dataTex) this.gl.deleteTexture(this.dataTex);
     if (this.distantTex) this.gl.deleteTexture(this.distantTex);
@@ -245,8 +261,14 @@ export class CardRenderer {
 
     this.artTex = uploadTexture(this.gl, artImg, true, false);
     this.dataTex = uploadTexture(this.gl, dataImg, false, false);
-    this.distantTex = uploadTexture(this.gl, pyramids.distant, true, true);
-    this.middleTex = uploadTexture(this.gl, pyramids.middle, true, true);
+    const pyramids = this.pyramidBuilder.build(
+      this.artTex,
+      this.dataTex,
+      artImg.naturalWidth,
+      artImg.naturalHeight,
+    );
+    this.distantTex = pyramids.distant;
+    this.middleTex = pyramids.middle;
 
     this.activeAsset = asset;
     this.cardAspect =
@@ -430,17 +452,27 @@ export class CardRenderer {
     gl.finish();
   }
 
-  public start(): void {
-    if (this.rafId !== null) return;
-    this.lastTime = performance.now();
+  private scheduleTick(): void {
     const tick = (now: number) => {
+      if (!this.running || document.hidden) {
+        this.rafId = null;
+        return;
+      }
       this.renderFrame(now);
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
 
+  public start(): void {
+    this.running = true;
+    if (this.rafId !== null || document.hidden) return;
+    this.lastTime = performance.now();
+    this.scheduleTick();
+  }
+
   public stop(): void {
+    this.running = false;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -449,6 +481,8 @@ export class CardRenderer {
 
   public dispose(): void {
     this.stop();
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.pyramidBuilder.dispose();
     if (this.artTex) this.gl.deleteTexture(this.artTex);
     if (this.dataTex) this.gl.deleteTexture(this.dataTex);
     if (this.distantTex) this.gl.deleteTexture(this.distantTex);

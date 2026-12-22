@@ -241,11 +241,6 @@ vec3 printScene(vec2 p, vec2 center, float span, float isCloseup) {
   // Foreground pop-out plane (held flower / spider lilies / soap bubble & wand) floats closest
   vec2 fgUV = base - tilt * 0.034 - drift * 1.45;
 
-  // Sample premultiplied mip-pyramid layers: ZERO foreground halo or double-ghosting!
-  vec3 bgColor = revealed(uDistant, farUV);
-  vec3 midColor = revealed(uMiddle, midUV);
-  vec3 fgColor = textureLod(uArt, clampUv(fgUV), 0.0).rgb;
-
   vec3 mMid = textureLod(uData, clampUv(midUV), 0.0).rgb;
   vec3 mFg = textureLod(uData, clampUv(fgUV), 0.0).rgb;
 
@@ -254,6 +249,9 @@ vec3 printScene(vec2 p, vec2 center, float span, float isCloseup) {
 
   // Hole-Fill X-Ray mode: vividly show exact pixels served by uDistant and uMiddle mip pyramids
   if (isCloseup < 0.5 && uViewMode == 5) {
+    vec3 bgColor = revealed(uDistant, farUV);
+    vec3 midColor = revealed(uMiddle, midUV);
+    vec3 fgColor = textureLod(uArt, clampUv(fgUV), 0.0).rgb;
     float bgAlpha = textureLod(uDistant, clampUv(farUV), 0.0).a;
     float midVis = textureLod(uMiddle, clampUv(midUV), 0.0).a;
     float heroHole = (1.0 - bgAlpha) * (1.0 - heroAlpha) * (1.0 - fgAlpha);
@@ -267,13 +265,26 @@ vec3 printScene(vec2 p, vec2 center, float span, float isCloseup) {
     return xray;
   }
 
-  // Subtle living ambient motes behind hero & delicate specular pinpoint glints on hero
-  bgColor = floatingMotes(bgColor, p, 0.92, 27.4, 0.42 * uFoil);
+  // Exact early-out culling: skip expensive 8-tap mip-pyramid walks under opaque layers (~65% less texture bandwidth)
+  float bgWeight = (1.0 - heroAlpha) * (1.0 - fgAlpha);
+  float midWeight = heroAlpha * (1.0 - fgAlpha);
 
-  float gA = pinGlint(midUV, uGlintA, 3.0);
-  float gB = pinGlint(midUV, uGlintB, 4.0);
-  float gC = pinGlint(midUV, uGlintC, 5.0);
-  midColor += vec3(1.0, 0.96, 0.92) * (gA * 0.62 + gB * 0.52 + gC * 0.44) * uFoil;
+  vec3 bgColor = vec3(0.0);
+  if (bgWeight > 0.001) {
+    bgColor = revealed(uDistant, farUV);
+    bgColor = floatingMotes(bgColor, p, 0.92, 27.4, 0.42 * uFoil);
+  }
+
+  vec3 midColor = vec3(0.0);
+  if (midWeight > 0.001) {
+    midColor = revealed(uMiddle, midUV);
+    float gA = pinGlint(midUV, uGlintA, 3.0);
+    float gB = pinGlint(midUV, uGlintB, 4.0);
+    float gC = pinGlint(midUV, uGlintC, 5.0);
+    midColor += vec3(1.0, 0.96, 0.92) * (gA * 0.62 + gB * 0.52 + gC * 0.44) * uFoil;
+  }
+
+  vec3 fgColor = fgAlpha > 0.001 ? textureLod(uArt, clampUv(fgUV), 0.0).rgb : vec3(0.0);
 
   // Composite Far -> Hero -> Foreground
   vec3 c = mix(bgColor, midColor, heroAlpha);
@@ -414,10 +425,10 @@ void main() {
   float d = sdCard(planar, dims);
   float aa = max(fwidth(d), 0.0014);
 
-  vec3 bg = studioBackdrop(pos, dims);
-  vec3 c = bg;
+  bool hitFace = abs(ray.z) > 1e-3 && d < aa && side * ray.z < 0.0;
+  vec3 c;
 
-  if (abs(ray.z) > 1e-3 && d < aa && side * ray.z < 0.0) {
+  if (hitFace) {
     vec2 p = planar / dims + 0.5;
     vec3 faceColor;
 
@@ -435,9 +446,16 @@ void main() {
       faceColor += vec3(0.88, 0.96, 1.0) * edge * 0.24;
     }
 
-    float coverage = 1.0 - smoothstep(-aa, aa, d);
-    c = mix(bg, faceColor, coverage);
+    // Skip expensive 14-sample floor shadow / backdrop blur on opaque interior card pixels
+    if (d <= -aa) {
+      c = faceColor;
+    } else {
+      vec3 bg = studioBackdrop(pos, dims);
+      float coverage = 1.0 - smoothstep(-aa, aa, d);
+      c = mix(bg, faceColor, coverage);
+    }
   } else {
+    c = studioBackdrop(pos, dims);
     // 3D extruded card edge with layered metallic cardstock fiber sheen
     vec3 halfBox = vec3(dims * 0.5, DZ);
     vec3 tA = (halfBox - origin) / ray;

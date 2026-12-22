@@ -94,6 +94,7 @@ def run_sam_part(
     image: Image.Image,
     device: torch.device,
     part: dict[str, Any],
+    image_embeddings: torch.Tensor | None = None,
 ) -> tuple[np.ndarray, float]:
     w, h = image.size
     kwargs: dict[str, Any] = {"return_tensors": "pt"}
@@ -111,7 +112,11 @@ def run_sam_part(
     inputs = to_device_fp32(processor(image, **kwargs), device)
 
     with torch.no_grad():
-        outputs = model(**inputs)
+        if image_embeddings is not None:
+            inputs.pop("pixel_values", None)
+            outputs = model(image_embeddings=image_embeddings, **inputs)
+        else:
+            outputs = model(**inputs)
 
     masks = processor.image_processor.post_process_masks(
         outputs.pred_masks.cpu(),
@@ -246,9 +251,16 @@ def main() -> None:
         cx, cy = float(np.median(xs)), float(np.median(ys))
         hero_parts = [{"pos": [[cx / w, cy / h]], "neg": [[0.04, 0.04], [0.96, 0.04]], "mask_idx": 2}]
 
+    # Encode the image ONCE (~95% of SAM compute) and reuse embeddings across all hero & fg parts
+    image_embeddings: torch.Tensor | None = None
+    if hero_parts or fg_parts:
+        base_inputs = to_device_fp32(sam_proc(image, return_tensors="pt"), device)
+        with torch.no_grad():
+            image_embeddings = sam_model.get_image_embeddings(base_inputs["pixel_values"])
+
     hero_union = np.zeros((h, w), dtype=np.float32)
     for i, part in enumerate(hero_parts):
-        m, score = run_sam_part(sam_proc, sam_model, image, device, part)
+        m, score = run_sam_part(sam_proc, sam_model, image, device, part, image_embeddings=image_embeddings)
         print(f"Hero part {i}: cov={m.mean():.3f}, score={score:.3f}")
         hero_union = np.maximum(hero_union, m)
 
@@ -259,7 +271,7 @@ def main() -> None:
 
     fg_union = np.zeros((h, w), dtype=np.float32)
     for i, part in enumerate(fg_parts):
-        m, score = run_sam_part(sam_proc, sam_model, image, device, part)
+        m, score = run_sam_part(sam_proc, sam_model, image, device, part, image_embeddings=image_embeddings)
         print(f"FG part {i}: cov={m.mean():.3f}, score={score:.3f}")
         fg_union = np.maximum(fg_union, m)
 

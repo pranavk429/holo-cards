@@ -11,8 +11,8 @@
     {
       "name": "parallax-cards",
       "source": "./",
-      "description": "Turn any flat image into an interactive 3D holographic WebGL 2 parallax trading card with local SAM + Depth Anything V2, premultiplied mip-pyramid hole fill, enamel foil shaders, and 4:5 60fps loop MP4 export.",
-      "version": "1.0.0",
+      "description": "Turn any flat image into an interactive 3D holographic WebGL 2 parallax trading card with local ONNX BiRefNet-lite + Depth Anything V2 + SlimSAM, GPU FBO visibility pyramids, enamel foil shaders, and native 60fps 4:5 loop MP4 export.",
+      "version": "2.0.0",
       "author": {
         "name": "Pranav",
         "url": "https://github.com/pranavk429"
@@ -24,7 +24,9 @@
         "parallax-cards",
         "webgl2",
         "glsl",
-        "sam",
+        "onnx",
+        "birefnet",
+        "slimsam",
         "depth-anything",
         "tcg",
         "foil"

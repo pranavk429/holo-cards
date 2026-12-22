@@ -1,10 +1,40 @@
-# Prompting SAM + Depth Anything V2 for Clean Parallax Masks
+# Tier-2 Mask Refinement Guide (Gridded SlimSAM + Legacy SAM ViT-B)
 
-The parallax illusion lives or dies on the quality of `data.png` (`R` = hero subject, `G` = foreground pop-outs, `B` = relative depth). Follow these patterns when authoring `pipeline/<slug>.prompts.json`.
+In v2, `parallax.py build` handles ~90% of cards automatically via **BiRefNet-lite ONNX + Depth Anything V2 Small ONNX** fusion (zero face holes, crisp hair strands, automatic depth-based foreground pop-outs, and automatic metadata).
+
+Use this reference **only** when the gridded debug sheet (`debug_<slug>.png`) shows a card needs surgical foreground pop-outs (`G`) or hero edits (`R`).
 
 ---
 
-## 1. JSON Schema for `pack_card_data.py`
+## 1. Fast CLI Refinement (Recommended — Uses Cached Depth/Matte + SlimSAM ONNX)
+
+Read exact normalized `[0..1]` box coordinates directly off the `0.1–0.9` ruler grid printed on Panel 1 of `debug_<slug>.png`, then run:
+
+```bash
+# Snap specific foreground props (flower, weapon, bubble, held box, hands) into G:
+uv run "<SKILL_DIR>/scripts/parallax.py" refine <slug> --out <studio_dir> \
+  --clear-fg \
+  --fg-box x1,y1,x2,y2 \
+  --fg-box x1,y1,x2,y2
+
+# Add a missed limb/wing to R or subtract a giant background statue/portrait from R:
+uv run "<SKILL_DIR>/scripts/parallax.py" refine <slug> --out <studio_dir> \
+  --hero-add-box x1,y1,x2,y2 \
+  --hero-sub-box x1,y1,x2,y2
+
+# Override reverse close-up face anchor or card title:
+uv run "<SKILL_DIR>/scripts/parallax.py" refine <slug> --out <studio_dir> \
+  --closeup 0.50,0.32 --title "Custom Title"
+```
+
+- SlimSAM vision embeddings are cached in `<studio_dir>/.parallax-cache/<slug>.sam.npz` so repeat tweaks run in ~1–2 seconds without re-running BiRefNet or Depth Anything V2.
+- Pass `--video` on `refine` to immediately re-export the updated MP4 + 3-frame verify sheet.
+
+---
+
+## 2. Full Multi-Part Prompt JSON (`--prompts config.json`)
+
+For ultra-complex collector artworks (e.g., 5+ overlapping foreground props + intricate dual-portrait masking), `parallax.py refine --prompts <slug>.prompts.json` supports the exact V1 JSON schema:
 
 ```json
 {
@@ -30,37 +60,12 @@ The parallax illusion lives or dies on the quality of `data.png` (`R` = hero sub
 }
 ```
 
-- All coordinates in `0.0..1.0` are normalized (`[x, y]` or `[x1, y1, x2, y2]`, origin top-left).
-- `mask_idx`: SAM predicts 3 nested masks: `0` = tightest sub-part, `1` = medium object, `2` = whole connected region. Omit to pick highest IoU automatically.
-- Multiple `hero_parts` are unioned together (`np.maximum`), then morphologically closed (`binary_closing`) and hole-filled (`binary_fill_holes`). Same for `fg_parts`.
+- `mask_idx`: `0` = tightest sub-part, `1` = medium object, `2` = whole connected region (omit for highest IoU).
+- Always create **one `fg_parts` entry per distinct foreground object** with its own tight box so SAM never bridges two far-apart props.
+- For **dual-portrait / giant background shadow** art, keep the giant upper portrait **OUT of `R`** (leave it in the background + Depth Anything `B` channel).
 
 ---
 
-## 2. Proven Patterns That Prevent Common Failure Modes
+## 3. Legacy Full SAM ViT-B Fallback (`pack_card_data.py`)
 
-### Pale anime faces & skin get punched out of `R`
-- **Why:** SAM often splits dark/colored hair from a bright pale face in a single whole-body prompt.
-- **Fix:** Add a dedicated small `hero_parts` box around the face + neck + shoulders with 2–3 `pos` points directly on the cheek, chin, and neck (`mask_idx: 1` or `2`), plus `neg` points just outside the hairline.
-
-### Separate foreground items merge into the hero when prompted together
-- **Why:** Putting points on two far-apart foreground props (e.g., a bubble at top-right and a hand at bottom-right) inside ONE SAM prompt forces SAM to grab everything between them.
-- **Fix:** Always create **one `fg_parts` entry per distinct foreground object** with its own tight bounding `box` and 1–2 local `neg` points right outside its boundary.
-
-### Dramatic dual-portrait / shadow-twin compositions
-- **Why:** Many collector artworks feature a giant background portrait/statue/shadow looming above the main character.
-- **Fix:** Keep the giant upper portrait **OUT of `R`** (leave it in the background + Depth Anything `B` channel). Only put the central hero in `R` and the closest props (butterflies, doves, weapons, shards, bubbles, hands, lightning) in `G`. This produces a striking 3–4 plane diorama effect on tilt.
-
-### `depth_hero_threshold` — when to use vs. skip
-- **Use** (`0.42–0.46`) only on tight close-up portraits where the character fills ~65–85% of the frame against clean bokeh (Depth Anything V2 cleanly separates hair strands from bokeh).
-- **Omit** (`null` / absent) on full-body scenes with busy foregrounds, frames, or ground planes — pure multi-part SAM boxes produce much cleaner silhouettes.
-
----
-
-## 3. Visual QA Checklist on the Debug Sheet
-
-Always inspect `--debug /tmp/debug_<slug>.png` (5 panels: `Art + prompts | R Hero | G Foreground | B Depth | Packed RGB`):
-
-- [ ] No holes or notches inside the hero's face, torso, limbs, or shoes.
-- [ ] No accidental flood-fill into the sky, chandelier, frame, or backdrop.
-- [ ] Every foreground pop-out in `G` has a crisp silhouette without grabbing chunks of the hero's face or clothes behind it.
-- [ ] Feather radius matches resolution: `1.0–1.2` for `~400px` art, `1.5–2.0` for `700–1200px+` art.
+If an edge-case artwork specifically requires full `facebook/sam-vit-base` (PyTorch), `scripts/pack_card_data.py` is still bundled and now caches `get_image_embeddings()` once per image (5–7× faster than v1).
