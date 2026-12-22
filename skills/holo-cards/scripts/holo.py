@@ -442,35 +442,27 @@ def fuse_planes(
             near_cand = ndimage.binary_closing(near_cand, iterations=2)
             near_cand = ndimage.binary_fill_holes(near_cand)
 
-            # Estimate face protection zone (upper-center of hero bbox) so auto-G never slices a flat face
-            ys, xs = np.where(hero_bin)
-            hy1, hy2 = int(ys.min()), int(ys.max())
-            hx1, hx2 = int(xs.min()), int(xs.max())
-            h_span = max(1, hy2 - hy1)
-            w_span = max(1, hx2 - hx1)
-            face_y1 = hy1 + int(0.06 * h_span)
-            face_y2 = hy1 + int(0.36 * h_span)
-            face_x1 = hx1 + int(0.26 * w_span)
-            face_x2 = hx1 + int(0.74 * w_span)
-            face_zone = np.zeros((h, w), dtype=bool)
-            face_zone[face_y1:face_y2, face_x1:face_x2] = True
-            face_depths = depth[face_zone & hero_bin]
-            d_face = float(np.median(face_depths)) if face_depths.size > 50 else d_med
-
             lab_fg, n_fg = ndimage.label(near_cand)
             min_fg_px = max(64, int(w * h * 0.0018))
-            max_fg_px = int(w * h * 0.34)
+            max_detached_px = int(w * h * 0.24)
             fg_kept = np.zeros((h, w), dtype=bool)
             for idx in range(1, n_fg + 1):
                 comp = lab_fg == idx
                 area = int(comp.sum())
-                if area < min_fg_px or area > max_fg_px:
+                if area < min_fg_px or area > max_detached_px:
                     continue
-                # If component mostly sits on the face and isn't dramatically closer than the face, skip it
-                face_overlap = float((comp & face_zone).sum()) / float(area)
-                comp_d = float(np.median(depth[comp]))
-                if face_overlap > 0.40 and comp_d < d_face + 0.16:
+
+                # Detachment Invariant: auto-G only promotes genuinely detached foreground
+                # objects (floating orbs, petals, bubbles, shards, corner crystals). Never
+                # slice an attached body part (dress, limbs, shoes, face) off R — continuous
+                # Depth Anything V2 bas-relief on R handles body depth smoothly with zero tearing.
+                # For held/overlapping props (flowers, weapons, boxes), use `refine --fg-box`.
+                perim = ndimage.binary_dilation(comp, iterations=2) & (~comp)
+                perim_hero = perim & hero_bin
+                seam_ratio = float(perim_hero.sum()) / max(1.0, float(perim.sum()))
+                if seam_ratio >= 0.22:
                     continue
+
                 fg_kept |= comp
 
             if fg_kept.any():
@@ -1416,6 +1408,7 @@ def cmd_refine(args: argparse.Namespace) -> None:
         g_ch = np.zeros((h, w), dtype=np.float32)
 
     fg_boxes = [parse_box(b) for b in (args.fg_box or [])]
+    hero_only_boxes = [parse_box(b) for b in (args.hero_only_box or [])]
     hero_add_boxes = [parse_box(b) for b in (args.hero_add_box or [])]
     hero_sub_boxes = [parse_box(b) for b in (args.hero_sub_box or [])]
     fg_points = [parse_point(p) for p in (args.fg_point or [])]
@@ -1424,7 +1417,7 @@ def cmd_refine(args: argparse.Namespace) -> None:
     if args.prompts:
         prompts_cfg = json.loads(Path(args.prompts).read_text(encoding="utf-8"))
 
-    needs_sam = bool(fg_boxes or hero_add_boxes or hero_sub_boxes or fg_points or prompts_cfg)
+    needs_sam = bool(fg_boxes or hero_only_boxes or hero_add_boxes or hero_sub_boxes or fg_points or prompts_cfg)
     if needs_sam:
         hub = ModelHub(use_cpu=args.cpu)
         sam_cache_file = cache_dir / f"{slug}.sam.npz"
@@ -1467,6 +1460,21 @@ def cmd_refine(args: argparse.Namespace) -> None:
             m, _ = run_slimsam_prompt(hub, sam_cache, pos=[pt], mask_idx=1)
             m = ndimage.binary_fill_holes(m > 0.5).astype(np.float32)
             g_ch = np.maximum(g_ch, ndimage.gaussian_filter(m, sigma=1.0))
+
+        if hero_only_boxes:
+            r_only = np.zeros((h, w), dtype=np.float32)
+            for box in hero_only_boxes:
+                m, _ = run_slimsam_prompt(hub, sam_cache, box=box, mask_idx=2)
+                m = ndimage.binary_fill_holes(ndimage.binary_closing(m > 0.5, iterations=2)).astype(np.float32)
+                r_only = np.maximum(r_only, m)
+            # Snap clean outer edges using artwork guided filter + light feather
+            r_only = fast_guided_filter(luma, r_only, radius=max(4, w // 150), eps=1.5e-3)
+            r_ch = np.clip(ndimage.gaussian_filter(r_only, sigma=args.feather or 1.0), 0.0, 1.0)
+            # Recompute closeupAnchor & glintPoints onto the newly isolated hero unless manually overridden
+            if not args.closeup:
+                new_meta = extract_card_metadata(image, r_ch, b_ch)
+                entry["closeupAnchor"] = new_meta["closeupAnchor"]
+                entry["glintPoints"] = new_meta["glintPoints"]
 
         for box in hero_add_boxes:
             m, _ = run_slimsam_prompt(hub, sam_cache, box=box, mask_idx=2)
@@ -1518,7 +1526,7 @@ def cmd_refine(args: argparse.Namespace) -> None:
         debug_path,
         prompts_overlay={
             "fg_boxes": fg_boxes,
-            "hero_add_boxes": hero_add_boxes,
+            "hero_add_boxes": hero_only_boxes + hero_add_boxes,
             "hero_sub_boxes": hero_sub_boxes,
         },
     )
@@ -1690,6 +1698,7 @@ def main() -> None:
     p_ref.add_argument("--out", default=".", help="Studio directory")
     p_ref.add_argument("--fg-box", action="append", help="Normalized x1,y1,x2,y2 box to add to G foreground")
     p_ref.add_argument("--fg-point", action="append", help="Normalized x,y point to add to G foreground")
+    p_ref.add_argument("--hero-only-box", action="append", help="Replace R hero with SlimSAM mask(s) inside x1,y1,x2,y2 (ideal for dual-portrait collages)")
     p_ref.add_argument("--hero-add-box", action="append", help="Normalized x1,y1,x2,y2 box to union into R hero")
     p_ref.add_argument("--hero-sub-box", action="append", help="Normalized x1,y1,x2,y2 box to subtract from R hero")
     p_ref.add_argument("--clear-fg", action="store_true", help="Clear auto G channel before applying fg prompts")

@@ -56,8 +56,8 @@ What this automatically does and reports as JSON on stdout:
 ### Step 2 — Visually Inspect & Refine Only If Needed
 
 1. **Mandatory visual check:** View `debug_sheet` and `preview_sheet` (plus `verify_sheet` if `--video`) from the JSON output. Confirm:
-   - `R` cleanly covers the full hero (no pale-face holes, no background bleed).
-   - `G` cleanly isolates foreground pop-outs without slicing the hero's face.
+   - `R` cleanly covers the full hero (no pale-face holes, no background bleed; for dual-portrait collages where `R` grabbed giant background faces, isolate the central character with `--hero-only-box x1,y1,x2,y2`).
+   - `G` never slices across a character's body, dress, head, or limbs (keep each character intact on `R`; use `G` only for detached foreground props or cleanly separated foreground items).
    - `preview_sheet` / `verify_sheet` shows the entire 3D card (all 4 corners + foil lip + ambient art-blur backdrop, zero black/white bars, Frame `0` matches Frame `359`).
 2. **If `qa.status == "PASS"` and visuals look clean:** Done. Skip refinement.
 3. **If a foreground prop should pop out cleanly in `G` or hero `R` needs a surgical fix:** Read exact `[0..1]` box coordinates directly off the `0.1–0.9` grid in Panel 1 of `debug_<slug>.png` and run one `refine` command (uses cached depth/matte + SlimSAM ONNX):
@@ -66,6 +66,7 @@ What this automatically does and reports as JSON on stdout:
 uv run "<SKILL_DIR>/scripts/holo.py" refine <slug> --out ./holo-studio \
   --clear-fg \
   --fg-box x1,y1,x2,y2 \
+  [--hero-only-box x1,y1,x2,y2] \
   [--hero-add-box x1,y1,x2,y2] \
   [--hero-sub-box x1,y1,x2,y2] \
   [--closeup x,y] \
