@@ -6,17 +6,14 @@ Built as an open-source Agent Skill compatible with **Claude Code**, **Antigravi
 
 ---
 
-## Live Showcase
+## Card Videos
 
-Two finished cards — **Moonlit Reach** and **Where Morning Blooms** — are live in the interactive WebGL 2 studio:
+Two seamless 6-second, 60 fps, 1080×1350 loops showing each card hovering and tilting in 3D:
 
-### ▶ [Open the Parallax Card Studio →](https://pranavk429.github.io/parallax-cards-skill/)
-
-| Moonlit Reach | Where Morning Blooms |
+| Card | Video |
 | --- | --- |
-| ![Moonlit Reach parallax card](showcase/preview-moonlit.png) | ![Where Morning Blooms parallax card](showcase/preview-blooms.png) |
-
-Move your pointer to tilt the card, click (or press `F`) to flip it, press `←`/`→` to switch cards, and press `1`–`6` to inspect the packed RGB channels and hole-fill X-ray. Source, prompt configs, and rebuild instructions live in [`showcase/`](showcase/README.md).
+| **Moonlit Reach** | [▶ Watch loop](videos/moonlit-reach.mp4) |
+| **Where Morning Blooms** | [▶ Watch loop](videos/where-morning-blooms.mp4) |
 
 ---
 
@@ -93,13 +90,6 @@ The agent automatically:
 
 ```text
 parallax-cards-skill/
-├── .github/
-│   └── workflows/
-│       └── deploy-showcase.yml     # Builds & publishes showcase/ to GitHub Pages
-├── showcase/                       # Live two-card Parallax Card Studio (Vite + TS)
-│   ├── pipeline/                   # Checked-in packer + SAM prompt configs
-│   ├── public/cards/               # Untouched source art + packed data.png per card
-│   └── src/                        # WebGL 2 studio, shaders, HUD
 ├── .claude-plugin/
 │   ├── plugin.json
 │   └── marketplace.json
