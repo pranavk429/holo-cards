@@ -299,7 +299,13 @@ def run_slimsam_prompt(
     neg: list[list[float]] | None = None,
     mask_idx: int | None = None,
 ) -> tuple[np.ndarray, float]:
-    """Decode one box/point prompt from cached SlimSAM embeddings (~8 ms)."""
+    """Decode one box/point prompt from cached SlimSAM embeddings (~8 ms).
+
+    Xenova/slimsam-77-uniform exports only point prompts (labels 1=pos, 0=neg) and
+    returns masks largest-first. We translate box prompts into positive center points
+    + an 8-point outer negative ring, sort masks smallest->largest for V1 parity, and
+    pick the highest box-IoU mask (gated cleanly to a slightly padded box).
+    """
     w, h, rw, rh = [int(x) for x in sam_cache["meta"]]
     sx = rw / float(w)
     sy = rh / float(h)
@@ -313,22 +319,47 @@ def run_slimsam_prompt(
             return [x * w * sx, y * h * sy]
         return [x * sx, y * sy]
 
+    box_norm: tuple[float, float, float, float] | None = None
+    if box:
+        x1, y1, x2, y2 = [float(v) for v in box]
+        if not all(0.0 <= v <= 1.0 for v in (x1, y1, x2, y2)):
+            x1, y1, x2, y2 = x1 / w, y1 / h, x2 / w, y2 / h
+        x1, x2 = min(x1, x2), max(x1, x2)
+        y1, y2 = min(y1, y2), max(y1, y2)
+        box_norm = (x1, y1, x2, y2)
+
     if pos:
         for p in pos:
             pts.append(norm_to_1024(p))
             labels.append(1)
+    elif box_norm is not None:
+        x1, y1, x2, y2 = box_norm
+        pts.append(norm_to_1024([0.5 * (x1 + x2), 0.5 * (y1 + y2)]))
+        labels.append(1)
+
     if neg:
         for p in neg:
             pts.append(norm_to_1024(p))
             labels.append(0)
-    if box:
-        x1, y1, x2, y2 = [float(v) for v in box]
-        if all(0.0 <= v <= 1.0 for v in (x1, y1, x2, y2)):
-            x1, y1, x2, y2 = x1 * w, y1 * h, x2 * w, y2 * h
-        pts.append([x1 * sx, y1 * sy])
-        labels.append(2)
-        pts.append([x2 * sx, y2 * sy])
-        labels.append(3)
+
+    if box_norm is not None:
+        x1, y1, x2, y2 = box_norm
+        cx, cy = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+        pad_x = max(0.015, (x2 - x1) * 0.06)
+        pad_y = max(0.015, (y2 - y1) * 0.06)
+        for nx, ny in (
+            (x1 - pad_x, y1 - pad_y),
+            (cx, y1 - pad_y),
+            (x2 + pad_x, y1 - pad_y),
+            (x1 - pad_x, cy),
+            (x2 + pad_x, cy),
+            (x1 - pad_x, y2 + pad_y),
+            (cx, y2 + pad_y),
+            (x2 + pad_x, y2 + pad_y),
+        ):
+            if 0.0 <= nx <= 1.0 and 0.0 <= ny <= 1.0:
+                pts.append(norm_to_1024([nx, ny]))
+                labels.append(0)
 
     if not pts:
         return np.zeros((h, w), dtype=np.float32), 0.0
@@ -347,17 +378,53 @@ def run_slimsam_prompt(
     )
 
     scores = iou_scores[0, 0]
-    masks = pred_masks[0, 0]  # [3, 256, 256]
-    best = int(np.argmax(scores)) if mask_idx is None else int(np.clip(mask_idx, 0, len(masks) - 1))
-    m256 = masks[best]
-
-    # Crop out the padded region in 256-space and resize cleanly to original (w, h)
+    raw_masks = pred_masks[0, 0]  # [3, 256, 256]
     crop_w = max(1, int(round(rw * (256.0 / 1024.0))))
     crop_h = max(1, int(round(rh * (256.0 / 1024.0))))
-    cropped = m256[:crop_h, :crop_w]
-    full_logits = resize_float_map(cropped, w, h)
-    prob = 1.0 / (1.0 + np.exp(-np.clip(full_logits, -20.0, 20.0)))
-    return (prob > 0.5).astype(np.float32), float(scores[best])
+
+    decoded: list[tuple[np.ndarray, float, float]] = []
+    for i in range(len(raw_masks)):
+        cropped = raw_masks[i][:crop_h, :crop_w]
+        full_logits = resize_float_map(cropped, w, h)
+        prob = 1.0 / (1.0 + np.exp(-np.clip(full_logits, -20.0, 20.0)))
+        mb = (prob > 0.5).astype(np.float32)
+        decoded.append((mb, float(scores[i]), float(mb.mean())))
+
+    # Sort ascending by area so mask_idx=0 is tightest, 1 is medium, 2 is whole object (V1 parity).
+    decoded.sort(key=lambda item: item[2])
+
+    if mask_idx is not None:
+        chosen_m, chosen_sc, _ = decoded[int(np.clip(mask_idx, 0, len(decoded) - 1))]
+    elif box_norm is not None:
+        x1, y1, x2, y2 = box_norm
+        bx1, by1 = max(0, int(round(x1 * w))), max(0, int(round(y1 * h)))
+        bx2, by2 = min(w, int(round(x2 * w))), min(h, int(round(y2 * h)))
+        box_mask = np.zeros((h, w), dtype=bool)
+        box_mask[by1:by2, bx1:bx2] = True
+        best_iou = -1.0
+        chosen_m, chosen_sc = decoded[-1][0], decoded[-1][1]
+        for mb, sc, _ in decoded:
+            b = mb > 0.5
+            inter = float((b & box_mask).sum())
+            union = float((b | box_mask).sum())
+            iou = inter / max(1.0, union)
+            if iou > best_iou:
+                best_iou = iou
+                chosen_m, chosen_sc = mb, sc
+    else:
+        chosen_m, chosen_sc, _ = max(decoded, key=lambda item: item[1])
+
+    if box_norm is not None:
+        x1, y1, x2, y2 = box_norm
+        pad_x = max(0.02, (x2 - x1) * 0.08)
+        pad_y = max(0.02, (y2 - y1) * 0.08)
+        gx1, gy1 = max(0, int(round((x1 - pad_x) * w))), max(0, int(round((y1 - pad_y) * h)))
+        gx2, gy2 = min(w, int(round((x2 + pad_x) * w))), min(h, int(round((y2 + pad_y) * h)))
+        gate = np.zeros((h, w), dtype=np.float32)
+        gate[gy1:gy2, gx1:gx2] = 1.0
+        chosen_m = chosen_m * gate
+
+    return chosen_m, chosen_sc
 
 
 # ---------------------------------------------------------------------------
@@ -1451,7 +1518,7 @@ def cmd_refine(args: argparse.Namespace) -> None:
                 g_ch = ndimage.gaussian_filter(g_ch, sigma=max(0.8, (args.feather or 1.2) * 0.85))
 
         for box in fg_boxes:
-            m, _ = run_slimsam_prompt(hub, sam_cache, box=box, mask_idx=1)
+            m, _ = run_slimsam_prompt(hub, sam_cache, box=box)
             m = ndimage.binary_fill_holes(ndimage.binary_closing(m > 0.5, iterations=1)).astype(np.float32)
             m = fast_guided_filter(luma, m, radius=4, eps=1e-3)
             g_ch = np.maximum(g_ch, ndimage.gaussian_filter(m, sigma=1.0))
@@ -1464,7 +1531,7 @@ def cmd_refine(args: argparse.Namespace) -> None:
         if hero_only_boxes:
             r_only = np.zeros((h, w), dtype=np.float32)
             for box in hero_only_boxes:
-                m, _ = run_slimsam_prompt(hub, sam_cache, box=box, mask_idx=2)
+                m, _ = run_slimsam_prompt(hub, sam_cache, box=box)
                 m = ndimage.binary_fill_holes(ndimage.binary_closing(m > 0.5, iterations=2)).astype(np.float32)
                 r_only = np.maximum(r_only, m)
             # Snap clean outer edges using artwork guided filter + light feather
@@ -1477,12 +1544,12 @@ def cmd_refine(args: argparse.Namespace) -> None:
                 entry["glintPoints"] = new_meta["glintPoints"]
 
         for box in hero_add_boxes:
-            m, _ = run_slimsam_prompt(hub, sam_cache, box=box, mask_idx=2)
+            m, _ = run_slimsam_prompt(hub, sam_cache, box=box)
             m = ndimage.binary_fill_holes(ndimage.binary_closing(m > 0.5, iterations=1)).astype(np.float32)
             r_ch = np.maximum(r_ch, ndimage.gaussian_filter(m, sigma=0.9))
 
         for box in hero_sub_boxes:
-            m, _ = run_slimsam_prompt(hub, sam_cache, box=box, mask_idx=2)
+            m, _ = run_slimsam_prompt(hub, sam_cache, box=box)
             m = ndimage.gaussian_filter(m, sigma=1.2)
             r_ch = np.clip(r_ch * (1.0 - m), 0.0, 1.0)
 

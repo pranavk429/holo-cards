@@ -38,9 +38,11 @@ Run `holo.py build` with **all** user images in a single invocation (models load
 ```bash
 uv run "<SKILL_DIR>/scripts/holo.py" build <image1> [image2 ...] \
   --out ./holo-studio \
-  [--title "Card Title"] \
+  [--slug my-card --title "Card Title"] \
   [--video --export-dir ~/Downloads/holo-cards]
 ```
+
+*(Always pass a short human-readable `--slug` and `--title` when input filenames are UUIDs or generic names like `image.png`.)*
 
 What this automatically does and reports as JSON on stdout:
 1. Scaffolds the 54 KB static WebGL 2 studio in `--out` (pass `--with-source` only if the user explicitly wants editable Vite/TypeScript source).
@@ -95,6 +97,7 @@ Re-inspect the updated `debug_sheet` and `preview_sheet` once.
 
 - **Never modify source art pixels.** All mask/depth data lives solely in `data.png`.
 - **Always visually inspect `debug_sheet` and `preview_sheet`** (and `verify_sheet` for videos) before reporting completion.
+- **Stay strictly inside `holo.py` (max 2 `refine` calls per card).** Never install extra ML libraries (`rembg`, `opencv`, `torch`), never download alternate models, and never write ad-hoc crop/overlay scripts — `debug_<slug>.png` and `preview_<slug>.png` already provide everything needed.
 - **Never skip GPU visibility pyramids or overscan export framing.** The full 3D card (head-to-toe + all 4 corners + thin foil lip) must stay visible inside `1080×1350` (4:5) over the ambient art-blur backdrop.
 - **Keep multi-card builds in a single `holo.py build` call** so ONNX models load once instead of competing for memory.
 
