@@ -1,5 +1,6 @@
 node_modules/
 dist/
+!skills/parallax-cards/assets/dist/
 .DS_Store
 __pycache__/
 *.pyc
