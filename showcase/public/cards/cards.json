@@ -1,0 +1,41 @@
+{
+  "defaultCard": "moonlit-reach",
+  "cards": [
+    {
+      "id": "moonlit-reach",
+      "title": "Moonlit Reach",
+      "subtitle": "SAM ViT-B + Depth Anything V2 · 941×1672 lossless PNG · enamel foil",
+      "series": "Celestial Vow",
+      "number": "No. 001",
+      "rarity": "Holographic Foil",
+      "artUrl": "cards/moonlit-reach/art.png",
+      "dataUrl": "cards/moonlit-reach/data.png",
+      "aspect": 0.5628,
+      "closeupAnchor": [0.60, 0.265],
+      "glintPoints": [
+        [0.615, 0.246],
+        [0.267, 0.548],
+        [0.755, 0.505]
+      ],
+      "sparkColor": [0.62, 0.76, 1.0]
+    },
+    {
+      "id": "where-morning-blooms",
+      "title": "Where Morning Blooms",
+      "subtitle": "SAM ViT-B + Depth Anything V2 · 941×1672 lossless PNG · enamel foil",
+      "series": "Celestial Vow",
+      "number": "No. 002",
+      "rarity": "Holographic Foil",
+      "artUrl": "cards/where-morning-blooms/art.png",
+      "dataUrl": "cards/where-morning-blooms/data.png",
+      "aspect": 0.5628,
+      "closeupAnchor": [0.70, 0.315],
+      "glintPoints": [
+        [0.66, 0.278],
+        [0.829, 0.652],
+        [0.35, 0.302]
+      ],
+      "sparkColor": [1.0, 0.72, 0.58]
+    }
+  ]
+}

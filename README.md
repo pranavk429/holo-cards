@@ -6,6 +6,20 @@ Built as an open-source Agent Skill compatible with **Claude Code**, **Antigravi
 
 ---
 
+## Live Showcase
+
+Two finished cards — **Moonlit Reach** and **Where Morning Blooms** — are live in the interactive WebGL 2 studio:
+
+### ▶ [Open the Parallax Card Studio →](https://pranavk429.github.io/parallax-cards-skill/)
+
+| Moonlit Reach | Where Morning Blooms |
+| --- | --- |
+| ![Moonlit Reach parallax card](showcase/preview-moonlit.png) | ![Where Morning Blooms parallax card](showcase/preview-blooms.png) |
+
+Move your pointer to tilt the card, click (or press `F`) to flip it, press `←`/`→` to switch cards, and press `1`–`6` to inspect the packed RGB channels and hole-fill X-ray. Source, prompt configs, and rebuild instructions live in [`showcase/`](showcase/README.md).
+
+---
+
 ## Install
 
 ### One-line install (recommended — works across Claude Code, Cursor, Codex, Antigravity, OpenCode)
@@ -79,6 +93,13 @@ The agent automatically:
 
 ```text
 parallax-cards-skill/
+├── .github/
+│   └── workflows/
+│       └── deploy-showcase.yml     # Builds & publishes showcase/ to GitHub Pages
+├── showcase/                       # Live two-card Parallax Card Studio (Vite + TS)
+│   ├── pipeline/                   # Checked-in packer + SAM prompt configs
+│   ├── public/cards/               # Untouched source art + packed data.png per card
+│   └── src/                        # WebGL 2 studio, shaders, HUD
 ├── .claude-plugin/
 │   ├── plugin.json
 │   └── marketplace.json
