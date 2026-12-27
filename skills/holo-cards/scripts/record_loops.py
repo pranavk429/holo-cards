@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic 60fps seamless 4:5 (1080x1350) loop video exporter for Holo Card Studio.
 
-Reads card definitions from `<project>/public/cards/cards.json`, renders each card in full
+Reads card definitions from `<project>/dist/cards/cards.json`, renders each card in full
 3D over a lush color-matched ambient art-blur backdrop (zero HUD, zero black/white bars),
 and pipes lossless PNG frames straight from headless Chromium WebGL 2 into ffmpeg H.264 MP4.
 """
@@ -192,7 +192,7 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def load_cards_from_project(project_dir: Path) -> list[tuple[str, str]]:
-    manifest_path = project_dir / "public" / "cards" / "cards.json"
+    manifest_path = project_dir / "dist" / "cards" / "cards.json"
     if not manifest_path.exists():
         raise SystemExit(f"Missing cards manifest: {manifest_path}")
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -210,7 +210,7 @@ def main() -> None:
         "--project",
         type=Path,
         default=Path.cwd(),
-        help="Path to the built Holo Card Studio project (must contain dist/ and public/cards/cards.json)",
+        help="Path to the built Holo Card Studio project (must contain dist/ and dist/cards/cards.json)",
     )
     parser.add_argument("--cards", type=str, default=None, help="Comma-separated card IDs (default: all)")
     parser.add_argument("--fps", type=int, default=60)
@@ -233,7 +233,7 @@ def main() -> None:
     project_dir = args.project.resolve()
     dist_dir = project_dir / "dist"
     if not dist_dir.exists():
-        raise SystemExit(f"Missing build output at {dist_dir}. Run `vite build` first.")
+        raise SystemExit(f"Missing build output at {dist_dir}. Run holo.py build first.")
 
     selected = load_cards_from_project(project_dir)
     if args.cards:

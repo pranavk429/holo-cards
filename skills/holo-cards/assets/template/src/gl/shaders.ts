@@ -28,7 +28,6 @@ uniform float uPhase;       // continuous clock in radians
 uniform float uTime;        // elapsed seconds
 uniform float uParallax;    // parallax depth multiplier (1.0 = natural physical scale)
 uniform float uFoil;        // foil weight multiplier (1.0 = reference enamel weight)
-uniform int uViewMode;      // 0=card, 1=packed, 2=R, 3=G, 4=B, 5=hole-fill
 uniform int uFrameMode;     // 0=frameless, 1=holo (thin lip), 2=slab (slim frame)
 uniform float uTheme;       // 0 = dark studio, 1 = seamless white studio
 uniform float uExportMode;  // 1 = 4:5 social video export (full 3D card over lush art-matched backdrop)
@@ -212,20 +211,6 @@ vec3 thinFoilLip(vec3 ink, vec2 p, vec2 dims) {
 vec3 printScene(vec2 p, vec2 center, float span, float isCloseup) {
   vec2 base = center + (p - 0.5) * span;
 
-  // Inspection channel views (no parallax distortion when viewing raw masks)
-  if (isCloseup < 0.5 && uViewMode >= 1 && uViewMode <= 4) {
-    vec3 data0 = textureLod(uData, clampUv(base), 0.0).rgb;
-    if (uViewMode == 1) return data0;
-    if (uViewMode == 2) return mix(vec3(0.04, 0.035, 0.055), vec3(1.0, 0.30, 0.46), data0.r);
-    if (uViewMode == 3) return mix(vec3(0.04, 0.035, 0.055), vec3(0.24, 0.98, 0.56), data0.g);
-    vec3 farC = vec3(0.04, 0.05, 0.14);
-    vec3 midC = vec3(0.28, 0.46, 0.96);
-    vec3 nearC = vec3(0.88, 0.96, 1.0);
-    return data0.b < 0.55
-      ? mix(farC, midC, data0.b / 0.55)
-      : mix(midC, nearC, (data0.b - 0.55) / 0.45);
-  }
-
   vec2 tilt = clamp(uAngle, vec2(-1.0), vec2(1.0)) * vec2(1.0, 0.76) * uParallax;
   // Subtle organic breathing drift keeps the planes alive even at rest
   vec2 drift = vec2(0.0024 * cos(2.0 * uPhase), 0.0017 * sin(3.0 * uPhase)) * min(1.0, uParallax);
@@ -246,24 +231,6 @@ vec3 printScene(vec2 p, vec2 center, float span, float isCloseup) {
 
   float heroAlpha = smoothstep(0.14, 0.84, mMid.r);
   float fgAlpha = smoothstep(0.14, 0.84, mFg.g);
-
-  // Hole-Fill X-Ray mode: vividly show exact pixels served by uDistant and uMiddle mip pyramids
-  if (isCloseup < 0.5 && uViewMode == 5) {
-    vec3 bgColor = revealed(uDistant, farUV);
-    vec3 midColor = revealed(uMiddle, midUV);
-    vec3 fgColor = textureLod(uArt, clampUv(fgUV), 0.0).rgb;
-    float bgAlpha = textureLod(uDistant, clampUv(farUV), 0.0).a;
-    float midVis = textureLod(uMiddle, clampUv(midUV), 0.0).a;
-    float heroHole = (1.0 - bgAlpha) * (1.0 - heroAlpha) * (1.0 - fgAlpha);
-    float fgHole = (1.0 - midVis) * heroAlpha * (1.0 - fgAlpha);
-
-    vec3 comp = mix(bgColor, midColor, heroAlpha);
-    comp = mix(comp, fgColor, fgAlpha);
-    vec3 xray = comp * 0.38;
-    xray = mix(xray, vec3(0.05, 0.94, 1.0), clamp(heroHole * 1.15, 0.0, 1.0));
-    xray = mix(xray, vec3(1.0, 0.22, 0.62), clamp(fgHole * 1.15, 0.0, 1.0));
-    return xray;
-  }
 
   // Exact early-out culling: skip expensive 8-tap mip-pyramid walks under opaque layers (~65% less texture bandwidth)
   float bgWeight = (1.0 - heroAlpha) * (1.0 - fgAlpha);
@@ -317,7 +284,7 @@ vec3 closeupBack(vec2 p) {
 // Grounded 14-sample studio floor softbox contact shadow beneath the card's bottom edge,
 // OR rich color-matched ambient art-blur studio backdrop in 4:5 social export mode (zero black/white void).
 vec3 studioBackdrop(vec2 pos, vec2 dims) {
-  if (uExportMode > 0.5) {
+  if (uExportMode > 0.5 && uTheme < 0.5) {
     vec2 screenUv = pos / uStudioSize;
     // Gently breathing slow parallax blur pulled straight from the card's own artwork
     vec2 blurUv = clamp((screenUv - 0.5) * 0.86 + 0.5 + uAngle * 0.025, vec2(0.02), vec2(0.98));
@@ -473,7 +440,7 @@ void main() {
   }
 
   // Optical lens star flares gleaming off the card corners at key angles
-  if (side > 0.0 && uViewMode == 0) {
+  if (side > 0.0) {
     c += lightPlay(pos, dims);
   }
 

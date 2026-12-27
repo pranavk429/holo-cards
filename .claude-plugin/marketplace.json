@@ -11,8 +11,8 @@
     {
       "name": "holo-cards",
       "source": "./",
-      "description": "Turn any flat image into an interactive 3D holographic WebGL 2 trading card with local ONNX BiRefNet-lite + Depth Anything V2 + SlimSAM, GPU FBO visibility pyramids, enamel foil shaders, and native 60fps 4:5 loop MP4 export.",
-      "version": "2.0.0",
+      "description": "Create interactive 3D foil cards with artwork or white backgrounds and shareable 60 fps Feed and Story videos.",
+      "version": "3.0.0",
       "author": {
         "name": "Pranav",
         "url": "https://github.com/pranavk429"

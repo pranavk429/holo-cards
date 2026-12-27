@@ -1,23 +1,15 @@
-# Tier-2 Mask Refinement Guide (Gridded SlimSAM + Legacy SAM ViT-B)
+# Refining a card
 
-In v2, `holo.py build` handles ~90% of cards automatically via **BiRefNet-lite ONNX + Depth Anything V2 Small ONNX** fusion (zero face holes, crisp hair strands, automatic depth-based foreground pop-outs, and automatic metadata).
-
-Use this reference **only** when the gridded debug sheet (`debug_<slug>.png`) shows a card needs surgical foreground pop-outs (`G`) or hero edits (`R`).
-
----
-
-## 1. Fast CLI Refinement (Recommended — Uses Cached Depth/Matte + SlimSAM ONNX)
-
-Read exact normalized `[0..1]` box coordinates directly off the `0.1–0.9` ruler grid printed on Panel 1 of `debug_<slug>.png`, then run:
+Use these options only if the finished card shows unwanted movement or a missing detail. Read positions from the original artwork. Divide x by its width and y by its height, using the top left as the origin. Each box is left, top, right, bottom.
 
 ```bash
-# Snap specific foreground props (flower, weapon, bubble, held box, hands) into G:
+# Separate a detached foreground object:
 uv run "<SKILL_DIR>/scripts/holo.py" refine <slug> --out <studio_dir> \
   --clear-fg \
   --fg-box x1,y1,x2,y2 \
   --fg-box x1,y1,x2,y2
 
-# Add a missed limb/wing to R or subtract a giant background statue/portrait from R:
+# Restore a missed limb or exclude a background portrait:
 uv run "<SKILL_DIR>/scripts/holo.py" refine <slug> --out <studio_dir> \
   --hero-add-box x1,y1,x2,y2 \
   --hero-sub-box x1,y1,x2,y2
@@ -28,11 +20,11 @@ uv run "<SKILL_DIR>/scripts/holo.py" refine <slug> --out <studio_dir> \
 ```
 
 - SlimSAM vision embeddings are cached in `<studio_dir>/.holo-cache/<slug>.sam.npz` so repeat tweaks run in ~1–2 seconds without re-running BiRefNet or Depth Anything V2.
-- Pass `--video` on `refine` to immediately re-export the updated MP4 + 3-frame verify sheet.
+- Refine refreshes the four downloads automatically. Check the finished motion.
 
 ---
 
-## 2. Full Multi-Part Prompt JSON (`--prompts config.json`)
+## Multi-part prompt JSON (`--prompts config.json`)
 
 For ultra-complex collector artworks (e.g., 5+ overlapping foreground props + intricate dual-portrait masking), `holo.py refine --prompts <slug>.prompts.json` supports the exact V1 JSON schema:
 
@@ -62,10 +54,6 @@ For ultra-complex collector artworks (e.g., 5+ overlapping foreground props + in
 
 - `mask_idx`: `0` = tightest sub-part, `1` = medium object, `2` = whole connected region (omit for highest IoU).
 - Always create **one `fg_parts` entry per distinct foreground object** with its own tight box so SAM never bridges two far-apart props.
-- For **dual-portrait / giant background shadow** art, keep the giant upper portrait **OUT of `R`** (leave it in the background + Depth Anything `B` channel).
+- For **dual-portrait / giant background shadow** art, keep the distant portrait in the background using `--hero-only-box` around the main figure.
 
 ---
-
-## 3. Legacy Full SAM ViT-B Fallback (`pack_card_data.py`)
-
-If an edge-case artwork specifically requires full `facebook/sam-vit-base` (PyTorch), `scripts/pack_card_data.py` is still bundled and now caches `get_image_embeddings()` once per image (5–7× faster than v1).

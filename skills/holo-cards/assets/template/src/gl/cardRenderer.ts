@@ -2,7 +2,6 @@ import {
   FRAME_MODE_INDEX,
   type CardAsset,
   type CardParams,
-  VIEW_MODE_INDEX,
 } from '../types/card';
 import { GpuPyramidBuilder } from './layerBuilder';
 import { FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
@@ -17,7 +16,6 @@ interface Uniforms {
   uTime: WebGLUniformLocation | null;
   uParallax: WebGLUniformLocation | null;
   uFoil: WebGLUniformLocation | null;
-  uViewMode: WebGLUniformLocation | null;
   uFrameMode: WebGLUniformLocation | null;
   uTheme: WebGLUniformLocation | null;
   uExportMode: WebGLUniformLocation | null;
@@ -33,13 +31,6 @@ interface Uniforms {
   uGlintB: WebGLUniformLocation | null;
   uGlintC: WebGLUniformLocation | null;
   uSparkColor: WebGLUniformLocation | null;
-}
-
-export interface TelemetrySnapshot {
-  angleX: number;
-  angleY: number;
-  foilBand: number;
-  fps: number;
 }
 
 const TAU = Math.PI * 2;
@@ -88,9 +79,16 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
+async function loadSurface(url: string): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok || !response.body) throw new Error('Card surface unavailable');
+  const raw = response.body.pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(raw).arrayBuffer());
+}
+
 function uploadTexture(
   gl: WebGL2RenderingContext,
-  source: HTMLImageElement | HTMLCanvasElement,
+  source: HTMLImageElement | {width: number; height: number; pixels: Uint8Array},
   withMipmaps: boolean,
   premultiplyAlpha: boolean,
 ): WebGLTexture {
@@ -99,7 +97,13 @@ function uploadTexture(
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplyAlpha ? 1 : 0);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  if (source instanceof HTMLImageElement) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  } else {
+    const { width, height, pixels } = source;
+    if (pixels.length !== width * height * 4) throw new Error('Invalid card surface');
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  }
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -168,22 +172,17 @@ export class CardRenderer {
   private rafId: number | null = null;
   private running = false;
   private lastTime = 0;
-  private fpsSamples: number[] = [];
-  private lastTelemetryTime = 0;
-  private readonly onTelemetry?: (snapshot: TelemetrySnapshot) => void;
   private readonly recordMode: boolean;
   private readonly onVisibilityChange: () => void;
 
   constructor(
     canvas: HTMLCanvasElement,
     initialParams: CardParams,
-    onTelemetry?: (snapshot: TelemetrySnapshot) => void,
     options?: { recordMode?: boolean },
   ) {
     this.canvas = canvas;
     this.params = { ...initialParams };
     this.themeProgress = initialParams.theme === 'light' ? 1 : 0;
-    this.onTelemetry = onTelemetry;
     this.recordMode = options?.recordMode ?? false;
 
     const gl = canvas.getContext('webgl2', {
@@ -224,7 +223,6 @@ export class CardRenderer {
       uTime: gl.getUniformLocation(this.program, 'uTime'),
       uParallax: gl.getUniformLocation(this.program, 'uParallax'),
       uFoil: gl.getUniformLocation(this.program, 'uFoil'),
-      uViewMode: gl.getUniformLocation(this.program, 'uViewMode'),
       uFrameMode: gl.getUniformLocation(this.program, 'uFrameMode'),
       uTheme: gl.getUniformLocation(this.program, 'uTheme'),
       uExportMode: gl.getUniformLocation(this.program, 'uExportMode'),
@@ -251,7 +249,7 @@ export class CardRenderer {
   public async loadCard(asset: CardAsset): Promise<void> {
     const [artImg, dataImg] = await Promise.all([
       loadImage(asset.artUrl),
-      loadImage(asset.dataUrl),
+      loadSurface(asset.surfaceUrl),
     ]);
 
     if (this.artTex) this.gl.deleteTexture(this.artTex);
@@ -260,7 +258,9 @@ export class CardRenderer {
     if (this.middleTex) this.gl.deleteTexture(this.middleTex);
 
     this.artTex = uploadTexture(this.gl, artImg, true, false);
-    this.dataTex = uploadTexture(this.gl, dataImg, false, false);
+    this.dataTex = uploadTexture(this.gl, {
+      width: artImg.naturalWidth, height: artImg.naturalHeight, pixels: dataImg,
+    }, false, false);
     const pyramids = this.pyramidBuilder.build(
       this.artTex,
       this.dataTex,
@@ -425,7 +425,6 @@ export class CardRenderer {
     gl.uniform1f(this.uniforms.uTime, u * 6.0);
     gl.uniform1f(this.uniforms.uParallax, this.params.parallax);
     gl.uniform1f(this.uniforms.uFoil, this.params.foil);
-    gl.uniform1i(this.uniforms.uViewMode, VIEW_MODE_INDEX[this.params.viewMode]);
     gl.uniform1i(this.uniforms.uFrameMode, FRAME_MODE_INDEX[this.params.frameMode]);
     gl.uniform1f(this.uniforms.uTheme, 0);
     gl.uniform1f(this.uniforms.uExportMode, 1);
@@ -503,12 +502,12 @@ export class CardRenderer {
     centerY: number;
   } {
     const studioH = STUDIO_HEIGHT;
-    const studioW = STUDIO_HEIGHT * Math.max(0.45, viewportAspect);
-    const maxCardH = this.cardAspect >= 0.92 ? 780 : 860;
-    const maxCardW = studioW * 0.68;
+    const studioW = STUDIO_HEIGHT * viewportAspect;
+    const maxCardH = studioH * 0.82;
+    const maxCardW = studioW * 0.84;
     const paperWidth = Math.min(maxCardW, maxCardH * this.cardAspect);
     const centerX = studioW * 0.5;
-    const centerY = studioH * 0.455;
+    const centerY = studioH * 0.5;
     return { studioW, studioH, paperWidth, centerX, centerY };
   }
 
@@ -540,7 +539,7 @@ export class CardRenderer {
     const lift = Math.sin(Math.PI * turn);
 
     const themeGoal = this.params.theme === 'light' ? 1 : 0;
-    this.themeProgress += (themeGoal - this.themeProgress) * Math.min(1, dt * 8);
+    this.themeProgress = themeGoal;
 
     const frontWeight = 1 - turn * 0.18;
     const x = this.px * frontWeight;
@@ -606,10 +605,9 @@ export class CardRenderer {
     gl.uniform1f(this.uniforms.uTime, this.age);
     gl.uniform1f(this.uniforms.uParallax, this.params.parallax);
     gl.uniform1f(this.uniforms.uFoil, this.params.foil);
-    gl.uniform1i(this.uniforms.uViewMode, VIEW_MODE_INDEX[this.params.viewMode]);
     gl.uniform1i(this.uniforms.uFrameMode, FRAME_MODE_INDEX[this.params.frameMode]);
     gl.uniform1f(this.uniforms.uTheme, this.themeProgress);
-    gl.uniform1f(this.uniforms.uExportMode, 0);
+    gl.uniform1f(this.uniforms.uExportMode, 1);
     gl.uniform2f(this.uniforms.uStudioSize, studioW, studioH);
     gl.uniformMatrix3fv(this.uniforms.uAxes, false, buildAxes(pitch, yaw, roll));
     gl.uniform2f(this.uniforms.uAxis, axisX, axisY);
@@ -630,23 +628,5 @@ export class CardRenderer {
     }
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    if (this.onTelemetry) {
-      this.fpsSamples.push(1 / dt);
-      if (this.fpsSamples.length > 20) this.fpsSamples.shift();
-      if (now - this.lastTelemetryTime > 90) {
-        this.lastTelemetryTime = now;
-        const avgFps =
-          this.fpsSamples.reduce((acc, v) => acc + v, 0) / this.fpsSamples.length;
-        const foilBand =
-          0.79 * 0.5 + 0.52 * 0.5 - 0.695 + 0.93 * x - 0.42 * y + 0.12 * Math.sin(phase);
-        this.onTelemetry({
-          angleX: x,
-          angleY: y,
-          foilBand,
-          fps: Math.round(avgFps),
-        });
-      }
-    }
   }
 }

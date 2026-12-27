@@ -1,24 +1,17 @@
 #!/usr/bin/env python3
-"""Pack local SAM subject masks + Depth Anything V2 relative depth into one RGB PNG.
-
-Channel layout (matches the holo card shader contract):
-  R = primary hero subject coverage (SAM, 0..255)
-  G = secondary / foreground pop-out subject coverage (SAM, 0..255)
-  B = normalized relative depth (Depth Anything V2, near=255, far=0)
-
-Original artwork pixels are never modified; the output PNG is pure shader data.
-"""
+"""Optional SAM ViT-B fallback for writing a binary WebGL surface."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import gzip
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
-from PIL import Image, ImageDraw
+from PIL import Image
 from scipy import ndimage
 from transformers import AutoImageProcessor, AutoModelForDepthEstimation, SamModel, SamProcessor
 
@@ -149,73 +142,18 @@ def feather_mask(mask: np.ndarray, sigma: float = 1.1) -> np.ndarray:
     return np.clip(ndimage.gaussian_filter(mask.astype(np.float32), sigma=sigma), 0.0, 1.0)
 
 
-def save_debug_sheet(
-    image: Image.Image,
-    r_ch: np.ndarray,
-    g_ch: np.ndarray,
-    b_ch: np.ndarray,
-    packed: np.ndarray,
-    out_path: Path,
-    hero_parts: list[dict[str, Any]],
-    fg_parts: list[dict[str, Any]],
-) -> None:
-    w, h = image.size
-    pad = 12
-    label_h = 28
-    canvas = Image.new("RGB", (w * 5 + pad * 6, h + pad * 2 + label_h), (18, 17, 22))
-    draw = ImageDraw.Draw(canvas)
-
-    def gray_rgb(arr: np.ndarray, tint: tuple[float, float, float]) -> Image.Image:
-        u8 = np.clip(arr, 0.0, 1.0)
-        rgb = np.stack([u8 * tint[0], u8 * tint[1], u8 * tint[2]], axis=-1)
-        return Image.fromarray((rgb * 255).astype(np.uint8), mode="RGB")
-
-    marked = image.copy()
-    md = ImageDraw.Draw(marked)
-    for part in hero_parts:
-        if part.get("box"):
-            md.rectangle(to_box_px(part["box"], w, h), outline=(255, 70, 130), width=2)
-        for p in part.get("pos", []):
-            x, y = to_px(p, w, h)
-            md.ellipse((x - 4, y - 4, x + 4, y + 4), fill=(255, 70, 130), outline=(255, 255, 255))
-        for p in part.get("neg", []):
-            x, y = to_px(p, w, h)
-            md.rectangle((x - 3, y - 3, x + 3, y + 3), fill=(30, 30, 35), outline=(255, 255, 255))
-    for part in fg_parts:
-        if part.get("box"):
-            md.rectangle(to_box_px(part["box"], w, h), outline=(60, 255, 130), width=2)
-        for p in part.get("pos", []):
-            x, y = to_px(p, w, h)
-            md.ellipse((x - 4, y - 4, x + 4, y + 4), fill=(60, 255, 130), outline=(0, 0, 0))
-
-    panels = [
-        ("Art + SAM prompts", marked),
-        ("R: Hero (SAM)", gray_rgb(r_ch, (1.0, 0.35, 0.48))),
-        ("G: Foreground (SAM)", gray_rgb(g_ch, (0.30, 1.0, 0.56))),
-        ("B: Depth (DAv2)", gray_rgb(b_ch, (0.45, 0.65, 1.0))),
-        ("Packed RGB PNG", Image.fromarray(packed, mode="RGB")),
-    ]
-
-    for idx, (label, panel) in enumerate(panels):
-        x0 = pad + idx * (w + pad)
-        draw.text((x0, pad), label, fill=(235, 232, 240))
-        canvas.paste(panel, (x0, pad + label_h))
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.save(out_path)
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Pack SAM + Depth Anything V2 into RGB data PNG.")
+    parser = argparse.ArgumentParser(description="Build the card surface.")
     parser.add_argument("input", type=Path, help="Input artwork image path")
-    parser.add_argument("output", type=Path, help="Output packed RGB PNG path")
+    parser.add_argument("output", type=Path, help="Output surface.bin path")
     parser.add_argument("--config", type=Path, default=None, help="JSON file defining hero_parts & fg_parts")
-    parser.add_argument("--debug", type=Path, default=None, help="Optional side-by-side debug sheet PNG")
     parser.add_argument("--feather", type=float, default=1.1, help="Gaussian feather sigma for SAM masks")
     parser.add_argument("--cpu", action="store_true", help="Force CPU inference")
     parser.add_argument("--depth-floor", type=float, default=0.0, help="If >0, union with depth >= threshold inside hero box")
     args = parser.parse_args()
 
+    if args.output.suffix != ".bin":
+        parser.error("The output must be a .bin surface")
     device = torch.device("cpu") if args.cpu else select_device()
     print(f"Using device: {device}")
 
@@ -282,24 +220,12 @@ def main() -> None:
     g_ch = feather_mask(fg_clean, sigma=max(0.9, args.feather * 0.85))
     b_ch = ndimage.gaussian_filter(depth, sigma=0.5)
 
-    print(f"Final coverage -> R(hero)={r_ch.mean():.3f}, G(fg)={g_ch.mean():.3f}, B(depth_mean)={b_ch.mean():.3f}")
-
-    packed = np.stack(
-        [
-            np.round(np.clip(r_ch, 0.0, 1.0) * 255.0).astype(np.uint8),
-            np.round(np.clip(g_ch, 0.0, 1.0) * 255.0).astype(np.uint8),
-            np.round(np.clip(b_ch, 0.0, 1.0) * 255.0).astype(np.uint8),
-        ],
-        axis=-1,
-    )
-
+    rgba = np.empty((*r_ch.shape, 4), dtype=np.uint8)
+    for channel, plane in enumerate((r_ch, g_ch, b_ch)):
+        rgba[..., channel] = np.round(np.clip(plane, 0, 1) * 255)
+    rgba[..., 3] = 255
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(packed, mode="RGB").save(args.output, format="PNG")
-    print(f"Saved packed RGB data PNG -> {args.output}")
-
-    if args.debug is not None:
-        save_debug_sheet(image, r_ch, g_ch, b_ch, packed, args.debug, hero_parts, fg_parts)
-        print(f"Saved debug sheet -> {args.debug}")
+    args.output.write_bytes(gzip.compress(rgba.tobytes(), compresslevel=6, mtime=0))
 
 
 if __name__ == "__main__":

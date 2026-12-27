@@ -1,6 +1,6 @@
 # holo-cards
 
-An Agent Skill that turns any flat image into an interactive 3D holographic WebGL 2 trading card and seamless 60 fps 4:5 loop video — using local ONNX models, a 54 KB zero-build WebGL studio, and native OpenGL video export.
+Turn artwork into interactive holographic cards. Tilt and flip a card, choose an artwork-matched or white background, then share a looping video directly from the viewer.
 
 Works with Claude Code, Antigravity, Codex, Cursor, OpenCode, and any agent supporting the [Agent Skills (`SKILL.md`)](https://skills.sh) specification.
 
@@ -51,116 +51,44 @@ Copy `skills/holo-cards` into your agent's skills folder:
 
 ## Usage
 
-Attach one or more images in your agent session and ask:
-
-- *"Turn this image into a 3D holographic trading card"*
-- *"Build holo cards for these 4 artworks"*
-- *"Export 60 fps loop videos for each card"*
-
-The agent runs a single CLI entry point (`scripts/holo.py`):
+Attach one or more images and ask your agent to make holo cards. To run the same workflow yourself, install [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/). Video rendering uses OpenGL 3.3 or later. The first build downloads the ONNX models and caches them locally. Normal use requires no Node.js installation.
 
 ```bash
-# Build cards + 3-angle GPU previews (+ optional 60 fps 4:5 MP4s)
-uv run skills/holo-cards/scripts/holo.py build art1.png art2.png \
-  --out ./holo-studio \
-  --video --export-dir ./exports
-
-# Serve the interactive WebGL 2 studio locally (no Node.js required)
-uv run skills/holo-cards/scripts/holo.py serve --out ./holo-studio
+uv run skills/holo-cards/scripts/holo.py build art.png --out ./holo-studio
+uv run skills/holo-cards/scripts/holo.py serve --out ./holo-studio --port 5174
 ```
 
-If a card has specific foreground props you want popped onto their own closest plane (held weapons, flowers, hands, bubbles), read coordinates off the `0.1–0.9` ruler grid on `.holo-debug/debug_<slug>.png` and run a cached SlimSAM refinement:
+Open [the local viewer](http://127.0.0.1:5174/). Move the pointer or drag to tilt. Click the card or press F to flip. Use the arrow keys for a batch, or open a card directly with `?card=<slug>`.
 
-```bash
-uv run skills/holo-cards/scripts/holo.py refine <slug> --out ./holo-studio \
-  --clear-fg \
-  --fg-box 0.23,0.56,0.85,0.98
-```
+The two swatches switch between the artwork background and white. Your preference stays in the browser. **Share** stays visible, even at rest. Choose Feed or Story / Reel and download the MP4 or use your device’s share sheet where supported. Native file sharing requires a compatible browser and a secure context such as HTTPS or localhost.
 
----
-
-## How It Works
-
-Original artwork pixels are never edited or repainted. Instead, the pipeline packs all spatial data into a single companion RGB image (`data.png`) alongside the untouched artwork:
-
-| Channel | Source | Purpose |
+| Format | Size | Available backgrounds |
 | --- | --- | --- |
-| **R** | [BiRefNet-lite ONNX](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX) (FP16) | Hero subject silhouette with hair-strand alpha matting |
-| **G** | Depth-plane clustering + optional [SlimSAM ONNX](https://huggingface.co/Xenova/slimsam-77-uniform) | Closest foreground pop-out elements |
-| **B** | [Depth Anything V2 Small ONNX](https://huggingface.co/onnx-community/depth-anything-v2-small) (FP16) | Continuous near-to-far relative depth ramp |
+| Feed | 1080 × 1350 | Artwork, white |
+| Story / Reel | 1080 × 1920 | Artwork, white |
 
-At render time, the WebGL 2 engine (`assets/dist/`, 54 KB pre-built):
+Each build prepares four six-second 60 fps H.264 loops per card. Only the selected clip is needed for sharing. Use `--no-video` for an interactive-only build. If ffmpeg or the graphics context is unavailable, the CLI warns and builds the viewer without video controls. Use `doctor` to check your setup.
 
-1. **Builds GPU visibility pyramids (`uDistant`, `uMiddle`)** via two WebGL 2 MRT framebuffer passes (<0.5 ms), punching out foreground regions and generating premultiplied mipmaps so disoccluded gaps fill from nearest background neighbors with no color halo.
-2. **Renders physical 3D parallax & optics** in one fragment shader: ray-slab card thickness with cardstock fiber sheen, telephoto macro projection (`FOCAL = 3100`), 4-frequency enamel foil (satin sheen, knife-edge gloss, prism dispersion, 37×37 micro-fleck starbursts), corner lens flares, and a flipping close-up reverse face.
-3. **Exports seamless 60 fps MP4s** via offscreen native OpenGL (`moderngl`) piped straight into `ffmpeg` (`h264_videotoolbox` on macOS, `libx264` elsewhere) — no headless browser required.
+## Updating an existing installation
 
-### Studio Controls
+Update the skill through your agent’s package manager or replace its installed folder with the latest `skills/holo-cards`. Installed copies and previously built viewers keep their old behavior until updated. To preserve the art and refinements from a v2 studio, import it into an empty folder.
 
-- **Pointer / touch** — tilt card
-- **Click / `F` / `Space`** — flip between front and living close-up reverse
-- **`←` / `→`** — switch cards
-- **`1`–`6`** — inspect `Card`, `RGB Data`, `R Hero`, `G Front`, `B Depth`, and live `Hole Fill` X-ray
-- **`O`** — toggle idle orbit
-
----
-
-## Prerequisites & First-Run Downloads
-
-- **[uv](https://docs.astral.sh/uv/)** (Python 3.11+) — required. `holo.py` declares inline PEP 723 dependencies (`onnxruntime`, `huggingface-hub`, `numpy`, `pillow`, `scipy`, `moderngl`), so `uv run` sets up an isolated environment automatically with zero `pip install` steps and no PyTorch.
-- **[ffmpeg](https://ffmpeg.org/)** — required only when exporting MP4 loop videos (`--video` / `export`).
-- **Node.js 18+** — not required for normal use (only needed if you pass `--with-source` to edit the TypeScript/GLSL source).
-
-On first run, two public FP16 ONNX models (~156 MB total) are downloaded once and cached in `~/.cache/huggingface`:
-- `onnx-community/BiRefNet_lite-ONNX` (~109 MB)
-- `onnx-community/depth-anything-v2-small` (~47 MB)
-
-SlimSAM ONNX (~20 MB) is downloaded lazily only if you run `refine`. Pass `--fast` on `build` to use smaller INT8 models (~70 MB total) for quick drafts.
-
----
-
-## CLI Reference
-
-| Command | Description |
-| --- | --- |
-| `holo.py build <images...> --out <dir>` | Scaffold studio, pack `data.png`, auto-extract metadata, render debug + 3-angle GPU preview |
-| `holo.py refine <slug> --out <dir>` | Surgical Tier-2 `R`/`G` mask tweaks (`--fg-box`, `--hero-add-box`, `--hero-sub-box`, `--prompts`) |
-| `holo.py export --out <dir>` | Export `1080×1350` 60 fps H.264 seamless loop MP4s + 3-frame verify contact sheets |
-| `holo.py serve --out <dir> --port 5173` | Start local static HTTP server for interactive viewing |
-| `holo.py doctor` | Print ONNX providers, OpenGL GPU renderer, and `ffmpeg` encoder status |
-
----
-
-## Repository Structure
-
-```text
-holo-cards/
-├── .claude-plugin/
-│   ├── marketplace.json
-│   └── plugin.json
-├── skills/
-│   └── holo-cards/
-│       ├── SKILL.md
-│       ├── scripts/
-│       │   ├── holo.py              # Unified ONNX + native OpenGL CLI (PEP 723)
-│       │   ├── pack_card_data.py    # Optional PyTorch SAM ViT-B fallback
-│       │   └── record_loops.py      # Optional Playwright Chromium export fallback
-│       ├── assets/
-│       │   ├── dist/                # 54 KB pre-built static WebGL 2 studio
-│       │   └── template/            # Editable Vite + TypeScript + GLSL source
-│       └── references/
-│           ├── prompting-sam-masks.md
-│           └── shader-and-export-notes.md
-├── videos/
-│   ├── moonlit-reach.webp           # Inline README preview (24 fps animated WebP)
-│   ├── moonlit-reach.mp4            # Full 1080×1350 60 fps loop
-│   ├── where-morning-blooms.webp    # Inline README preview (24 fps animated WebP)
-│   └── where-morning-blooms.mp4     # Full 1080×1350 60 fps loop
-├── LICENSE
-└── README.md
+```bash
+uv run skills/holo-cards/scripts/holo.py upgrade --source ./old-studio --out ./holo-v3
+uv run skills/holo-cards/scripts/holo.py serve --out ./holo-v3
 ```
 
----
+## Working with cards
+
+- Use `build` with multiple images to share model loading. Run it again with new filenames to add cards.
+- Use [refine](skills/holo-cards/references/prompting-sam-masks.md) for a targeted change. It also regenerates the four videos.
+- Use `export --out ./holo-studio --height 1920 --background white --export-dir ./exports` for a separate vertical export.
+- Only `dist/` is needed for static hosting. It contains the original artwork, browser assets, a binary rendering surface and the videos. Keep editing caches outside your web root.
+- Use `--with-source` to include the editable Vite and TypeScript project. See [renderer notes](skills/holo-cards/references/shader-and-export-notes.md) for development and packaging.
+
+## Rendering
+
+BiRefNet-lite and Depth Anything V2 estimate the subject and distance locally. SlimSAM supports optional refinement. The WebGL 2 viewer uses those estimates to move the artwork in depth, fill newly exposed edges and light the foil. The native video renderer uses the same shader. Original artwork pixels stay intact.
 
 ## Credits & License
 
