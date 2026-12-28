@@ -2,7 +2,7 @@
 
 Turn artwork into interactive holographic cards. Tilt and flip a card, choose an artwork-matched or white background, then share a looping video directly from the viewer.
 
-Works with Claude Code, Antigravity, Codex, Cursor, OpenCode, and any agent supporting the [Agent Skills (`SKILL.md`)](https://skills.sh) specification.
+Works with Claude Code, Antigravity, Codex, Cursor, OpenCode, and any agent supporting the [Agent Skills (`SKILL.md`)](https://agentskills.io/specification) specification.
 
 <p align="center">
   <a href="videos/moonlit-reach.mp4">
